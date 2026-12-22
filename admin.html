@@ -28,13 +28,28 @@
   <div id="box"></div>
   <div id="app" hidden>
     <div class="bar">
-      <span><button id="tabK">Kajian Kitab</button> <button id="tabH" class="alt">Halaqah</button></span>
+      <span><button id="tabK">Kajian</button> <button id="tabH" class="alt">Halaqah</button> <button id="tabG" class="alt">Galeri</button></span>
       <select id="sem" style="width:auto"><option value="1">Semester 1 (Ganjil)</option><option value="2">Semester 2 (Genap)</option></select>
     </div>
     <div class="card" id="cardK">
       <h2>Kehadiran Kajian Kitab</h2>
       <div id="list"></div>
       <button id="baru" style="margin-top:10px">+ Pekan baru</button>
+    </div>
+    <div class="card" id="cardG" hidden>
+      <h2>Upload Foto Galeri</h2>
+      <p style="margin:8px 0 4px">Kegiatan</p>
+      <select id="keg"></select>
+      <details style="margin:8px 0"><summary>+ Kegiatan baru</summary>
+        <input id="kNama" placeholder="Nama kegiatan" style="margin-top:6px">
+        <select id="kKat" style="margin-top:6px"><option value="masjid">Kemakmuran Masjid</option><option value="koordinasi">Koordinasi</option><option value="halaqah">Halaqah</option><option value="dauroh">Dauroh</option><option value="phbi">PHBI</option><option value="skl">SKL</option></select>
+        <input id="kWaktu" placeholder="Waktu (Pekanan / Bulanan / Tahunan)" style="margin-top:6px">
+        <button id="kTambah" style="margin-top:6px">Tambah kegiatan</button></details>
+      <p style="margin:8px 0 4px">Pilih foto (boleh banyak)</p>
+      <input type="file" id="berkas" accept="image/jpeg,image/png,image/webp" multiple>
+      <div class="bar" style="margin-top:10px"><span id="msgG" role="status"></span><button id="kirim">Upload</button></div>
+      <h2 style="margin-top:16px">Foto yang diupload dari sini</h2>
+      <div id="fotoList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px"></div>
     </div>
     <div class="card" id="cardH" hidden>
       <h2>Rekap Kehadiran Halaqah</h2>
@@ -133,6 +148,57 @@ async function simpan() {
   } catch (er) { msg.textContent = 'Gagal menyimpan: ' + er.message; }
 }
 
+// ---------- Galeri ----------
+let kegList = [];
+async function muatG() {
+  let d; try { d = await (await fetch('/api/kegiatan')).json(); } catch { d = {}; }
+  if (!d.kegiatan) { $('msgG').textContent = 'Database belum siap. Jalankan setup-galeri.sql di Neon.'; return; }
+  const pilih = $('keg').value; kegList = d.kegiatan; $('keg').textContent = '';
+  for (const k of kegList) { const o = document.createElement('option'); o.value = k.id; o.textContent = k.nama; $('keg').append(o); }
+  if (pilih) $('keg').value = pilih; daftarFoto();
+}
+async function daftarFoto() {
+  const L = $('fotoList'); L.textContent = ''; if (!$('keg').value) return;
+  let d; try { d = await (await fetch(`/api/foto?semester=${$('sem').value}&kegiatan=${$('keg').value}`)).json(); } catch { d = {}; }
+  for (const f of d.foto || []) {
+    const w = document.createElement('div'); w.style.position = 'relative';
+    const i = document.createElement('img'); i.src = `/foto/${f.kunci}-t.jpg`; i.style.cssText = 'width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px';
+    const x = document.createElement('button'); x.textContent = '✕'; x.className = 'bad'; x.style.cssText = 'position:absolute;top:4px;right:4px;padding:2px 8px';
+    x.onclick = async () => { if (!confirm('Hapus foto ini?')) return; try { await api('/api/admin/foto?id=' + f.id, { method: 'DELETE' }); daftarFoto(); } catch (er) { alert('Gagal: ' + er.message); } };
+    w.append(i, x); L.append(w);
+  }
+  if (!L.children.length) L.textContent = 'Belum ada foto yang diupload dari sini.';
+}
+async function kecilkan(file, sisi, mutu) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const s = Math.min(1, sisi / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('gagal kompres')), 'image/jpeg', mutu));
+}
+async function kirim() {
+  const fs = [...$('berkas').files], msg = $('msgG');
+  if (!$('keg').value) { msg.textContent = 'Pilih kegiatan dulu.'; return; }
+  if (!fs.length) { msg.textContent = 'Pilih foto dulu.'; return; }
+  $('kirim').disabled = true; let ok = 0;
+  for (const [i, f] of fs.entries()) {
+    msg.textContent = `Mengupload ${i + 1} dari ${fs.length}…`;
+    try {
+      const fd = new FormData(); fd.append('kegiatan_id', $('keg').value); fd.append('semester', $('sem').value);
+      fd.append('full', await kecilkan(f, 1600, 0.82), 'full.jpg'); fd.append('thumb', await kecilkan(f, 640, 0.78), 'thumb.jpg');
+      const r = await fetch('/api/admin/foto', { method: 'POST', body: fd, headers: { Authorization: 'Bearer ' + await Clerk.session.getToken() } });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); ok++;
+    } catch (er) { msg.textContent = `Gagal pada ${f.name}: ${er.message}`; $('kirim').disabled = false; daftarFoto(); return; }
+  }
+  msg.textContent = `${ok} foto terupload.`; $('berkas').value = ''; $('kirim').disabled = false; daftarFoto();
+}
+async function tambahKegiatan() {
+  try {
+    const r = await api('/api/admin/kegiatan', { method: 'POST', body: JSON.stringify({ nama: $('kNama').value, tag_kelas: $('kKat').value, waktu: $('kWaktu').value }) });
+    $('kNama').value = ''; await muatG(); $('keg').value = r.id; daftarFoto();
+  } catch (er) { alert('Gagal: ' + er.message); }
+}
+
 // ---------- Halaqah ----------
 let editH = null;
 async function muatH() {
@@ -172,9 +238,11 @@ async function simpanH() {
     $('formH').hidden = true; muatH();
   } catch (er) { msg.textContent = 'Gagal menyimpan: ' + er.message; }
 }
-function tab(h) {
-  $('cardK').hidden = h; $('cardH').hidden = !h; $('form').hidden = true; $('formH').hidden = true;
-  $('tabK').className = h ? 'alt' : ''; $('tabH').className = h ? '' : 'alt'; (h ? muatH : muat)();
+let tabAktif = 'K';
+function tab(t) {
+  tabAktif = t; $('cardK').hidden = t !== 'K'; $('cardH').hidden = t !== 'H'; $('cardG').hidden = t !== 'G'; $('form').hidden = true; $('formH').hidden = true;
+  for (const x of ['K', 'H', 'G']) $('tab' + x).className = x === t ? '' : 'alt';
+  ({ K: muat, H: muatH, G: muatG })[t]();
 }
 try {
   const { publishableKey: pk } = await (await fetch('/api/config')).json();
@@ -187,7 +255,7 @@ try {
     $('out').hidden = false; $('out').onclick = async () => { await Clerk.signOut(); location.reload(); };
     const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + await Clerk.session.getToken() } });
     if (!res.ok) $('status').textContent = 'Akun ini bukan admin. User ID Anda: ' + Clerk.user.id;
-    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(!$('cardH').hidden); $('tabK').onclick = () => tab(false); $('tabH').onclick = () => tab(true); $('baruH').onclick = () => bukaH(null); $('batalH').onclick = () => { $('formH').hidden = true; }; $('simpanH').onclick = simpanH; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
+    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(tabAktif); $('tabK').onclick = () => tab('K'); $('tabH').onclick = () => tab('H'); $('tabG').onclick = () => tab('G'); $('keg').onchange = daftarFoto; $('kirim').onclick = kirim; $('kTambah').onclick = tambahKegiatan; $('baruH').onclick = () => bukaH(null); $('batalH').onclick = () => { $('formH').hidden = true; }; $('simpanH').onclick = simpanH; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
   }
 } catch (e) { $('status').textContent = 'Gagal memuat login. Cek CLERK_PUBLISHABLE_KEY di Cloudflare lalu muat ulang.'; }
 </script>

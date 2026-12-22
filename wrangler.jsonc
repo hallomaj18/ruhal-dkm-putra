@@ -3,5 +3,6 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "keep_vars": true,
-  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/", "/index.html"] }
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/", "/index.html", "/foto/*"] },
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "ruhal-galeri" }]
 }

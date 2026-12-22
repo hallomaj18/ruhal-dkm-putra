@@ -84,3 +84,23 @@ export function panelHtml(kajian, halaqah) {
     </div>
 ${halaqahHtml(halaqah)}`;
 }
+
+// ---- Galeri ----
+export const KATEGORI = { masjid: 'Kemakmuran Masjid', koordinasi: 'Koordinasi', halaqah: 'Halaqah', dauroh: 'Dauroh', phbi: 'Peringatan Hari Besar Islam (PHBI)', skl: 'Seleksi Kenaikan Level (SKL) Tarbiyah' };
+export const normNama = s => String(s).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+export const itemHtml = (nama, kunci) =>
+  `<div class="gitem"><img src="/foto/${kunci}-t.jpg" data-full="/foto/${kunci}.jpg" decoding="async" alt="${esc(nama)}" loading="lazy"><div class="cap"><div class="t">${esc(nama)}</div><div class="d">Dokumentasi kegiatan</div></div></div>\n`;
+export function galeriPanelHtml(groups) {      // groups: [{k: kegiatan, fotos: [...]}] untuk semester yang belum punya blok
+  return groups.map(({ k, fotos }) => `<div class="activity-section">
+      <div class="activity-header">
+        <div>
+          <div class="meta"><span class="tag ${esc(k.tag_kelas)}">${esc(k.tag_label)}</span><span class="date">${esc(k.waktu)}</span></div>
+          <h3>${esc(k.nama)}</h3>
+        </div>
+        <p>Dokumentasi kegiatan ${esc(k.nama.toLowerCase())}.</p>
+      </div>
+      <div class="gallery-grid">
+${fotos.map(f => itemHtml(k.nama, f.kunci)).join('')}      </div>
+    </div>
+`).join('\n');
+}

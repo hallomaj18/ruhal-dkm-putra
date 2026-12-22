@@ -10,3 +10,4 @@ package.json
 package-lock.json
 setup.sql
 setup-halaqah.sql
+setup-galeri.sql
