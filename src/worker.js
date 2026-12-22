@@ -113,34 +113,29 @@ async function bacaGaleri(env) {
   ]);
   return { kegiatan, foto };
 }
-const jpeg = b => b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
-
-async function unggahFoto(request, env) {
-  const f = await request.formData();
-  const kid = Number(f.get('kegiatan_id')), semester = Number(f.get('semester')), full = f.get('full'), thumb = f.get('thumb');
-  if (!Number.isInteger(kid) || ![1, 2].includes(semester) || !full?.arrayBuffer || !thumb?.arrayBuffer) return json({ error: 'data tidak valid' }, 400);
-  const [A, B] = [new Uint8Array(await full.arrayBuffer()), new Uint8Array(await thumb.arrayBuffer())];
-  if (A.length > 4e6 || B.length > 1e6 || !jpeg(A) || !jpeg(B)) return json({ error: 'file harus JPEG dan tidak terlalu besar' }, 400);
-  const kunci = crypto.randomUUID(), opt = { httpMetadata: { contentType: 'image/jpeg' } };
-  await env.BUCKET.put(`galeri/${kunci}.jpg`, A, opt); await env.BUCKET.put(`galeri/${kunci}-t.jpg`, B, opt);
-  try {
-    const r = await db(env).query('INSERT INTO foto(kegiatan_id, semester, kunci) VALUES ($1,$2,$3) RETURNING id', [kid, semester, kunci]);
-    return json({ ok: true, id: r[0].id });
-  } catch (e) {
-    await env.BUCKET.delete([`galeri/${kunci}.jpg`, `galeri/${kunci}-t.jpg`]);
-    return json({ error: 'database' }, 500);
-  }
+const CLD = 'g8fgmgs5', FOLDER = 'ruhal-dkm-putra';
+export async function tandatangani(params, secret) {   // tanda tangan Cloudinary: SHA-1 dari parameter berurutan + secret
+  const teks = Object.keys(params).sort().map(k => `${k}=${params[k]}`).join('&') + secret;
+  const h = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(teks));
+  return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
-
-async function sajikanFoto(request, env, nama) {
-  if (!/^[0-9a-f-]{36}(-t)?\.jpg$/.test(nama)) return new Response('Tidak ada', { status: 404 });
-  const cache = caches.default, hit = await cache.match(request);
-  if (hit) return hit;
-  const o = await env.BUCKET.get('galeri/' + nama);
-  if (!o) return new Response('Tidak ada', { status: 404 });
-  const res = new Response(o.body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable' } });
-  await cache.put(request, res.clone());
-  return res;
+async function tandaUnggah(env) {
+  if (!env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) return json({ error: 'kunci Cloudinary belum diisi' }, 500);
+  const timestamp = Math.floor(Date.now() / 1000);
+  return json({ cloud: CLD, api_key: env.CLOUDINARY_API_KEY, folder: FOLDER, timestamp, signature: await tandatangani({ folder: FOLDER, timestamp }, env.CLOUDINARY_API_SECRET) });
+}
+async function catatFoto(request, env) {
+  const b = await request.json().catch(() => ({})), kid = Number(b.kegiatan_id), semester = Number(b.semester), kunci = String(b.kunci || '');
+  if (!Number.isInteger(kid) || ![1, 2].includes(semester) || !/^v\d+\/ruhal-dkm-putra\/[A-Za-z0-9_-]+$/.test(kunci)) return json({ error: 'data tidak valid' }, 400);
+  const r = await db(env).query('INSERT INTO foto(kegiatan_id, semester, kunci) VALUES ($1,$2,$3) RETURNING id', [kid, semester, kunci]);
+  return json({ ok: true, id: r[0].id });
+}
+async function hapusDiCloudinary(env, kunci) {
+  const timestamp = Math.floor(Date.now() / 1000), public_id = kunci.replace(/^v\d+\//, '');
+  const f = new FormData();
+  f.set('public_id', public_id); f.set('timestamp', String(timestamp)); f.set('api_key', env.CLOUDINARY_API_KEY);
+  f.set('signature', await tandatangani({ public_id, timestamp }, env.CLOUDINARY_API_SECRET));
+  await fetch(`https://api.cloudinary.com/v1_1/${CLD}/image/destroy`, { method: 'POST', body: f });
 }
 
 async function halamanUtama(request, env) {
@@ -177,7 +172,6 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url), { pathname } = url, m = request.method;
     if (pathname === '/' || pathname === '/index.html') return halamanUtama(request, env);
-    if (pathname.startsWith('/foto/') && m === 'GET') return sajikanFoto(request, env, pathname.slice(6));
     if (pathname === '/api/config') return json({ publishableKey: env.CLERK_PUBLISHABLE_KEY || null });
     if (pathname === '/api/me') { const ok = await isAdmin(request, env); return json({ admin: ok }, ok ? 200 : 403); }
     if (pathname === '/api/kajian' && m === 'GET') {
@@ -225,12 +219,12 @@ export default {
     if (pathname === '/api/admin/foto') {
       if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
       try {
-        if (m === 'POST') return await unggahFoto(request, env);
+        if (m === 'POST') return url.searchParams.has('tanda') ? await tandaUnggah(env) : await catatFoto(request, env);
         if (m === 'DELETE') {
           const id = Number(url.searchParams.get('id'));
           if (!Number.isInteger(id)) return json({ error: 'id tidak valid' }, 400);
           const r = await db(env).query('DELETE FROM foto WHERE id = $1 RETURNING kunci', [id]);
-          if (r.length) await env.BUCKET.delete([`galeri/${r[0].kunci}.jpg`, `galeri/${r[0].kunci}-t.jpg`]);
+          if (r.length) await hapusDiCloudinary(env, r[0].kunci).catch(() => {});
           return json({ ok: true });
         }
       } catch (e) { return json({ error: 'gagal' }, 500); }

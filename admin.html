@@ -162,7 +162,7 @@ async function daftarFoto() {
   let d; try { d = await (await fetch(`/api/foto?semester=${$('sem').value}&kegiatan=${$('keg').value}`)).json(); } catch { d = {}; }
   for (const f of d.foto || []) {
     const w = document.createElement('div'); w.style.position = 'relative';
-    const i = document.createElement('img'); i.src = `/foto/${f.kunci}-t.jpg`; i.style.cssText = 'width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px';
+    const i = document.createElement('img'); i.src = `https://res.cloudinary.com/g8fgmgs5/image/upload/f_jpg,q_auto:good,w_240,h_240,c_fill/${f.kunci}.jpg`; i.style.cssText = 'width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px';
     const x = document.createElement('button'); x.textContent = '✕'; x.className = 'bad'; x.style.cssText = 'position:absolute;top:4px;right:4px;padding:2px 8px';
     x.onclick = async () => { if (!confirm('Hapus foto ini?')) return; try { await api('/api/admin/foto?id=' + f.id, { method: 'DELETE' }); daftarFoto(); } catch (er) { alert('Gagal: ' + er.message); } };
     w.append(i, x); L.append(w);
@@ -184,10 +184,12 @@ async function kirim() {
   for (const [i, f] of fs.entries()) {
     msg.textContent = `Mengupload ${i + 1} dari ${fs.length}…`;
     try {
-      const fd = new FormData(); fd.append('kegiatan_id', $('keg').value); fd.append('semester', $('sem').value);
-      fd.append('full', await kecilkan(f, 1600, 0.82), 'full.jpg'); fd.append('thumb', await kecilkan(f, 640, 0.78), 'thumb.jpg');
-      const r = await fetch('/api/admin/foto', { method: 'POST', body: fd, headers: { Authorization: 'Bearer ' + await Clerk.session.getToken() } });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); ok++;
+      const t = await api('/api/admin/foto?tanda=1', { method: 'POST', body: '{}' }), fd = new FormData();
+      fd.append('file', await kecilkan(f, 1600, 0.82), 'foto.jpg'); fd.append('api_key', t.api_key);
+      fd.append('timestamp', t.timestamp); fd.append('folder', t.folder); fd.append('signature', t.signature);
+      const up = await fetch(`https://api.cloudinary.com/v1_1/${t.cloud}/image/upload`, { method: 'POST', body: fd });
+      const j = await up.json(); if (!up.ok) throw new Error((j.error && j.error.message) || up.status);
+      await api('/api/admin/foto', { method: 'POST', body: JSON.stringify({ kegiatan_id: +$('keg').value, semester: +$('sem').value, kunci: `v${j.version}/${j.public_id}` }) }); ok++;
     } catch (er) { msg.textContent = `Gagal pada ${f.name}: ${er.message}`; $('kirim').disabled = false; daftarFoto(); return; }
   }
   msg.textContent = `${ok} foto terupload.`; $('berkas').value = ''; $('kirim').disabled = false; daftarFoto();

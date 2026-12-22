@@ -88,8 +88,10 @@ ${halaqahHtml(halaqah)}`;
 // ---- Galeri ----
 export const KATEGORI = { masjid: 'Kemakmuran Masjid', koordinasi: 'Koordinasi', halaqah: 'Halaqah', dauroh: 'Dauroh', phbi: 'Peringatan Hari Besar Islam (PHBI)', skl: 'Seleksi Kenaikan Level (SKL) Tarbiyah' };
 export const normNama = s => String(s).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+export const CLOUD = 'g8fgmgs5';
+export const urlFoto = (kunci, tf = '') => `https://res.cloudinary.com/${CLOUD}/image/upload/${tf ? tf + '/' : ''}${kunci}.jpg`;
 export const itemHtml = (nama, kunci) =>
-  `<div class="gitem"><img src="/foto/${kunci}-t.jpg" data-full="/foto/${kunci}.jpg" decoding="async" alt="${esc(nama)}" loading="lazy"><div class="cap"><div class="t">${esc(nama)}</div><div class="d">Dokumentasi kegiatan</div></div></div>\n`;
+  `<div class="gitem"><img src="${urlFoto(kunci, 'f_jpg,q_auto:good,w_640,c_limit')}" data-full="${urlFoto(kunci)}" decoding="async" alt="${esc(nama)}" loading="lazy"><div class="cap"><div class="t">${esc(nama)}</div><div class="d">Dokumentasi kegiatan</div></div></div>\n`;
 export function galeriPanelHtml(groups) {      // groups: [{k: kegiatan, fotos: [...]}] untuk semester yang belum punya blok
   return groups.map(({ k, fotos }) => `<div class="activity-section">
       <div class="activity-header">
