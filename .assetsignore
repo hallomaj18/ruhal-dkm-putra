@@ -11,3 +11,4 @@ package-lock.json
 setup.sql
 setup-halaqah.sql
 setup-galeri.sql
+setup-pembaruan.sql

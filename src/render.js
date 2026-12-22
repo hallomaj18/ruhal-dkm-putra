@@ -106,3 +106,9 @@ ${fotos.map(f => itemHtml(k.nama, f.kunci)).join('')}      </div>
     </div>
 `).join('\n');
 }
+
+// ---- Pembaruan (daftar di popup lonceng Beranda) ----
+export const KAT_PEMBARUAN = ['Website', 'Kehadiran', 'Galeri', 'Jadwal', 'Program', 'Lainnya'];
+export const tglIndo = d => { const [y, m, t] = d.split('-').map(Number); return `${t} ${BULAN[m - 1]} ${y}`; };
+export const pembaruanHtml = items => items.map(p =>
+  `      <li data-update="${p.tanggal}"><time datetime="${p.tanggal}">${tglIndo(p.tanggal)}</time><div><span class="tag">${esc(p.kategori)}</span> <span class="u-text">${esc(p.isi)}</span></div></li>`).join('\n') + '\n    ';

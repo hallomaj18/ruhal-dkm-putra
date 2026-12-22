@@ -1,6 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import { isAdmin } from '../functions/_lib/auth.js';
-import { rowsHtml, labelPekan, labelHalaqah, halaqahHtml, panelHtml, galeriPanelHtml, itemHtml, normNama, KATEGORI, KELAS } from './render.js';
+import { rowsHtml, labelPekan, labelHalaqah, halaqahHtml, panelHtml, galeriPanelHtml, itemHtml, normNama, KATEGORI, KAT_PEMBARUAN, pembaruanHtml, tglIndo, KELAS } from './render.js';
 
 const json = (o, status = 200) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store' } });
 const db = env => neon(env.DATABASE_URL);
@@ -138,11 +138,20 @@ async function hapusDiCloudinary(env, kunci) {
   await fetch(`https://api.cloudinary.com/v1_1/${CLD}/image/destroy`, { method: 'POST', body: f });
 }
 
+async function bacaPembaruan(env, batas = 40) {
+  return db(env).query('SELECT id, tanggal::text AS tanggal, kategori, isi FROM pembaruan ORDER BY tanggal DESC, id DESC LIMIT $1', [batas]);
+}
+function periksaPembaruan(b) {
+  const tanggal = String(b.tanggal || ''), isi = String(b.isi || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal) || isNaN(Date.parse(tanggal)) || !KAT_PEMBARUAN.includes(b.kategori) || !isi) return null;
+  return { tanggal, kategori: b.kategori, isi, id: b.id ? Number(b.id) : null };
+}
+
 async function halamanUtama(request, env) {
   const res = await env.ASSETS.fetch(request);
   try {
-    const [k1, h1, k2, h2, gal] = await Promise.race([
-      Promise.all([bacaKajian(env, 1), bacaHalaqah(env, 1), bacaKajian(env, 2), bacaHalaqah(env, 2), bacaGaleri(env).catch(() => null)]),
+    const [k1, h1, k2, h2, gal, pb] = await Promise.race([
+      Promise.all([bacaKajian(env, 1), bacaHalaqah(env, 1), bacaKajian(env, 2), bacaHalaqah(env, 2), bacaGaleri(env).catch(() => null), bacaPembaruan(env).catch(() => null)]),
       new Promise((_, no) => setTimeout(() => no(new Error('lambat')), 3000))
     ]);
     const rw = new HTMLRewriter(), P = '#page-kehadiran .sem-panel[data-sem="1"] ';
@@ -161,6 +170,10 @@ async function halamanUtama(request, env) {
         } });
       const g2 = gal.kegiatan.filter(k => per[2][k.id]).map(k => ({ k, fotos: per[2][k.id] }));
       if (g2.length) rw.on('#page-galeri .sem-panel[data-sem="2"]', { element(e) { e.removeAttribute('data-empty'); e.setInnerContent(galeriPanelHtml(g2), { html: true }); } });
+    }
+    if (pb && pb.length) {
+      rw.on('#updModal .updates-list', { element(e) { e.setInnerContent('\n' + pembaruanHtml(pb), { html: true }); } })
+        .on('#updTitle time', { element(e) { e.setAttribute('datetime', pb[0].tanggal); e.setInnerContent(tglIndo(pb[0].tanggal)); } });
     }
     const out = rw.transform(res);
     const h = new Headers(out.headers); h.delete('etag'); h.set('Cache-Control', 'no-cache');
@@ -187,7 +200,7 @@ export default {
       try {
         if (m === 'POST') {
           const d = periksaHalaqah(await request.json().catch(() => ({})));
-          return d ? json({ ok: true, id: await simpanHalaqah(env, d) }) : json({ error: 'data tidak valid' }, 400);
+          return d ? json({ ok: true, id: await simpanHalaqah(env, d), label: d.label }) : json({ error: 'data tidak valid' }, 400);
         }
         if (m === 'DELETE') {
           const id = Number(url.searchParams.get('id'));
@@ -229,12 +242,34 @@ export default {
         }
       } catch (e) { return json({ error: 'gagal' }, 500); }
     }
+    if (pathname === '/api/pembaruan' && m === 'GET') {
+      try { return json({ pembaruan: await bacaPembaruan(env, 60) }); } catch { return json({ error: 'database' }, 500); }
+    }
+    if (pathname === '/api/admin/pembaruan') {
+      if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
+      try {
+        if (m === 'POST') {
+          const d = periksaPembaruan(await request.json().catch(() => ({})));
+          if (!d) return json({ error: 'data tidak valid' }, 400);
+          const r = d.id
+            ? await db(env).query('UPDATE pembaruan SET tanggal=$2, kategori=$3, isi=$4 WHERE id=$1 RETURNING id', [d.id, d.tanggal, d.kategori, d.isi])
+            : await db(env).query('INSERT INTO pembaruan(tanggal,kategori,isi) VALUES ($1,$2,$3) RETURNING id', [d.tanggal, d.kategori, d.isi]);
+          return json({ ok: true, id: r[0] && r[0].id });
+        }
+        if (m === 'DELETE') {
+          const id = Number(url.searchParams.get('id'));
+          if (!Number.isInteger(id)) return json({ error: 'id tidak valid' }, 400);
+          await db(env).query('DELETE FROM pembaruan WHERE id = $1', [id]);
+          return json({ ok: true });
+        }
+      } catch { return json({ error: 'database' }, 500); }
+    }
     if (pathname === '/api/admin/kajian') {
       if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
       try {
         if (m === 'POST') {
           const d = periksa(await request.json().catch(() => ({})));
-          return d ? json({ ok: true, id: await simpanKajian(env, d) }) : json({ error: 'data tidak valid' }, 400);
+          return d ? json({ ok: true, id: await simpanKajian(env, d), label: d.label }) : json({ error: 'data tidak valid' }, 400);
         }
         if (m === 'DELETE') {
           const id = Number(url.searchParams.get('id'));
