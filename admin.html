@@ -45,6 +45,13 @@
       <input id="isiP" maxlength="220" placeholder="Isi catatan, misal: 3 foto baru di dokumentasi Kajian Kitab" style="margin-top:6px">
       <div class="bar" style="margin-top:8px"><span id="msgP" role="status"></span>
         <span><button class="alt" id="batalP" hidden>Batal edit</button> <button id="simpanP">Simpan</button></span></div>
+      <div class="card" style="margin-top:12px;background:#f4f8f6">
+        <h2>Kirim ke grup WhatsApp</h2>
+        <p style="margin:6px 0"><small>Pesan dibuat dari catatan di tanggal terbaru. Boleh diubah dulu sebelum dikirim.</small></p>
+        <textarea id="pesanP" rows="7" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit"></textarea>
+        <div class="bar" style="margin-top:8px"><span id="noteP" role="status"></span>
+          <span><button class="alt" id="salinP">Salin pesan</button> <button id="waP">Bagikan ke WhatsApp</button></span></div>
+      </div>
       <div id="listP" style="margin-top:12px"></div>
     </div>
     <div class="card" id="cardG" hidden>
@@ -163,11 +170,21 @@ async function simpan() {
 // ---------- Pembaruan ----------
 const KATP = ['Website', 'Kehadiran', 'Galeri', 'Jadwal', 'Program', 'Lainnya'];
 const hariIni = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' });
+
+const BLN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const tglIndo = d => { const [y, m, t] = d.split('-').map(Number); return `${t} ${BLN[m - 1]} ${y}`; };
+function susunPesan(daftar) {          // format sama dengan tombol WhatsApp di web utama
+  if (!daftar.length) return '';
+  const terbaru = daftar[0].tanggal, baris = daftar.filter(p => p.tanggal === terbaru).map(p => '• ' + p.isi);
+  return `*Update website Ruhal* (${tglIndo(terbaru)})\n${baris.join('\n')}\n\nLihat selengkapnya: ${location.origin}/`;
+}
+let catatanBaru = false;
 let editP = null;
 async function catat(kat, isi) {      // tawarkan catatan otomatis setelah menyimpan sesuatu
   if (!confirm('Catat di Pembaruan Beranda?\n\n' + isi)) return;
   try { await api('/api/admin/pembaruan', { method: 'POST', body: JSON.stringify({ tanggal: hariIni(), kategori: kat, isi }) }); }
-  catch (er) { alert('Gagal mencatat: ' + er.message); }
+  catch (er) { alert('Gagal mencatat: ' + er.message); return; }
+  catatanBaru = true; tab('P');           // pindah ke tab Pembaruan: tombol WhatsApp langsung siap diklik
 }
 function resetP() { editP = null; $('judulP').textContent = 'Catatan baru'; $('tglP').value = hariIni(); $('isiP').value = ''; $('batalP').hidden = true; $('msgP').textContent = ''; }
 async function muatP() {
@@ -175,6 +192,8 @@ async function muatP() {
   if (!editP) resetP();
   const L = $('listP'); L.textContent = 'Memuat…'; let d; try { d = await (await fetch('/api/pembaruan')).json(); } catch { d = {}; }
   L.textContent = ''; if (!d.pembaruan) { L.textContent = 'Database belum siap. Jalankan setup-pembaruan.sql di Neon.'; return; }
+  $('pesanP').value = susunPesan(d.pembaruan);
+  if (catatanBaru) { $('noteP').textContent = 'Catatan tersimpan. Tinggal klik Bagikan ke WhatsApp.'; catatanBaru = false; } else $('noteP').textContent = '';
   for (const p of d.pembaruan) {
     const r = document.createElement('div'); r.className = 'wk';
     const s = document.createElement('span'); s.textContent = `${p.tanggal} · ${p.kategori} · ${p.isi}`; s.style.fontSize = '.9rem';
@@ -302,7 +321,9 @@ try {
     $('out').hidden = false; $('out').onclick = async () => { await Clerk.signOut(); location.reload(); };
     const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + await Clerk.session.getToken() } });
     if (!res.ok) $('status').textContent = 'Akun ini bukan admin. User ID Anda: ' + Clerk.user.id;
-    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(tabAktif); $('tabK').onclick = () => tab('K'); $('tabH').onclick = () => tab('H'); $('tabG').onclick = () => tab('G'); $('tabP').onclick = () => tab('P'); $('simpanP').onclick = simpanP; $('batalP').onclick = () => { resetP(); }; $('keg').onchange = daftarFoto; $('kirim').onclick = kirim; $('kTambah').onclick = tambahKegiatan; $('baruH').onclick = () => bukaH(null); $('batalH').onclick = () => { $('formH').hidden = true; }; $('simpanH').onclick = simpanH; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
+    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(tabAktif); $('tabK').onclick = () => tab('K'); $('tabH').onclick = () => tab('H'); $('tabG').onclick = () => tab('G'); $('tabP').onclick = () => tab('P'); $('simpanP').onclick = simpanP;
+    $('waP').onclick = () => { const t = $('pesanP').value.trim(); if (!t) { $('noteP').textContent = 'Belum ada pesan.'; return; } window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); };
+    $('salinP').onclick = async () => { try { await navigator.clipboard.writeText($('pesanP').value); $('noteP').textContent = 'Pesan tersalin.'; } catch { $('noteP').textContent = 'Tidak bisa menyalin otomatis. Pakai tombol WhatsApp.'; } }; $('batalP').onclick = () => { resetP(); }; $('keg').onchange = daftarFoto; $('kirim').onclick = kirim; $('kTambah').onclick = tambahKegiatan; $('baruH').onclick = () => bukaH(null); $('batalH').onclick = () => { $('formH').hidden = true; }; $('simpanH').onclick = simpanH; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
   }
 } catch (e) { $('status').textContent = 'Gagal memuat login. Cek CLERK_PUBLISHABLE_KEY di Cloudflare lalu muat ulang.'; }
 </script>
