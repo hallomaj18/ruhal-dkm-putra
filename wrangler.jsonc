@@ -3,5 +3,5 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "keep_vars": true,
-  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] }
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/", "/index.html"] }
 }

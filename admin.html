@@ -6,44 +6,126 @@
 <meta name="robots" content="noindex">
 <title>Admin Ruhal</title>
 <style>
-  body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#f4f8f6;color:#173329;display:flex;flex-direction:column;align-items:center;gap:16px}
-  h1{color:#1F7A5C;font-size:1.4rem;margin:0}
-  button{padding:10px 18px;border:0;border-radius:8px;background:#1F7A5C;color:#fff;font:inherit}
+  :root{--g:#1F7A5C;--bg:#f4f8f6;--ink:#173329;--line:#d6e3dd}
+  *{box-sizing:border-box} body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  main{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  h1{color:var(--g);font-size:1.3rem;margin:0} h2{font-size:1.05rem;margin:0}
+  button{padding:9px 14px;border:0;border-radius:8px;background:var(--g);color:#fff;font:inherit;cursor:pointer}
+  button.alt{background:#fff;color:var(--g);border:1px solid var(--g)} button.bad{background:#b3261e}
+  input,select{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;width:100%;background:#fff}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+  .bar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .wk{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+  .wk:first-child{border-top:0} .wk span{flex:1} .wk b{color:var(--g)}
+  .row{display:grid;grid-template-columns:54px 1fr 70px 70px 48px;gap:6px;align-items:center;margin-top:8px}
+  .row small{color:#5b7a6d} #msg{min-height:1.2em;font-size:.9rem}
 </style>
 </head>
 <body>
-<h1>Admin Ruhal &amp; DKM Putra</h1>
-<p id="status">Memuat…</p>
-<div id="box"></div>
-<button id="out" hidden>Keluar</button>
+<main>
+  <div class="bar"><h1>Admin Ruhal &amp; DKM Putra</h1><button class="alt" id="out" hidden>Keluar</button></div>
+  <p id="status">Memuat…</p>
+  <div id="box"></div>
+  <div id="app" hidden>
+    <div class="card">
+      <div class="bar"><h2>Kehadiran Kajian Kitab</h2>
+        <select id="sem" style="width:auto"><option value="1">Semester 1 (Ganjil)</option><option value="2">Semester 2 (Genap)</option></select></div>
+      <div id="list"></div>
+      <button id="baru" style="margin-top:10px">+ Pekan baru</button>
+    </div>
+    <div class="card" id="form" hidden>
+      <h2 id="judul">Pekan baru</h2>
+      <p style="margin:8px 0 4px">Tanggal <b>Senin</b> pekan itu</p>
+      <input type="date" id="mulai">
+      <div id="rows"></div>
+      <p style="margin:12px 0 0">Keseluruhan: <b id="ov">–</b></p>
+      <div class="bar" style="margin-top:10px"><span id="msg" role="status"></span>
+        <span><button class="alt" id="batal">Batal</button> <button id="simpan">Simpan</button></span></div>
+    </div>
+  </div>
+</main>
 <script type="module">
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id), KELAS = [7, 8, 9, 10, 11, 12];
 const load = (src, attrs = {}) => new Promise((ok, no) => {
   const s = document.createElement('script');
   Object.assign(s, { src, crossOrigin: 'anonymous', onload: ok, onerror: no });
   for (const k in attrs) s.setAttribute(k, attrs[k]);
   document.head.append(s);
 });
+const api = async (path, opt = {}) => {
+  const r = await fetch(path, { ...opt, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await Clerk.session.getToken() } });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j;
+};
+let data = { weeks: [], totals: {} }, editId = null, lama = {};
+
+const rata = ws => { const v = ws.filter(n => n.status === 'hadir' && n.persen != null).map(n => n.persen); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+async function muat() {
+  $('list').textContent = 'Memuat…';
+  try { data = await (await fetch('/api/kajian?semester=' + $('sem').value)).json(); } catch { data = { weeks: [], totals: {} }; }
+  const L = $('list'); L.textContent = '';
+  if (!data.weeks) { L.textContent = 'Database belum siap. Cek DATABASE_URL dan setup.sql.'; data.weeks = []; return; }
+  if (!data.weeks.length) L.textContent = 'Belum ada data.';
+  for (const w of data.weeks) {
+    const ov = w.keseluruhan ?? rata(w.nilai), d = document.createElement('div'); d.className = 'wk';
+    const s = document.createElement('span'); s.textContent = w.label; const b = document.createElement('b'); b.textContent = ov == null ? '–' : ov + '%';
+    const e = document.createElement('button'); e.className = 'alt'; e.textContent = 'Edit'; e.onclick = () => buka(w);
+    const x = document.createElement('button'); x.className = 'bad'; x.textContent = 'Hapus';
+    x.onclick = async () => { if (!confirm('Hapus ' + w.label + '?')) return; try { await api('/api/admin/kajian?id=' + w.id, { method: 'DELETE' }); muat(); } catch (er) { alert('Gagal: ' + er.message); } };
+    d.append(s, b, e, x); L.append(d);
+  }
+}
+function hitung() {
+  const ns = KELAS.map(k => baca(k)); $('ov').textContent = (rata(ns) ?? '–') + (rata(ns) == null ? '' : '%');
+  ns.forEach(n => { const p = $('p' + n.kelas); p.textContent = n.status !== 'hadir' ? '' : (n.persen ?? '–') + '%'; });
+}
+function baca(k) {
+  const st = $('st' + k).value, h = $('h' + k).value, t = $('t' + k).value;
+  let persen = lama[k] ?? null;
+  if (h !== '' && t) persen = Math.round(h * 100 / t); else if (h !== '') persen = null;
+  return { kelas: k, status: st, hadir: h === '' ? null : +h, total: t === '' ? null : +t, persen };
+}
+function buka(w) {
+  editId = w ? w.id : null; lama = {}; $('form').hidden = false; $('msg').textContent = '';
+  $('judul').textContent = w ? 'Edit ' + w.label : 'Pekan baru';
+  $('mulai').value = w ? w.mulai : '';
+  const R = $('rows'); R.textContent = '';
+  for (const k of KELAS) {
+    const n = w && w.nilai.find(x => x.kelas === k);
+    if (n && n.persen != null && n.hadir == null) lama[k] = n.persen;
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = `<b>Kls ${k}</b><select id="st${k}"><option value="hadir">Hadir</option><option value="libur">Libur</option><option value="menunggu">Menunggu</option></select>
+      <input id="h${k}" type="number" min="0" inputmode="numeric" placeholder="hadir"><input id="t${k}" type="number" min="1" inputmode="numeric" placeholder="total"><small id="p${k}"></small>`;
+    R.append(r);
+    $('st' + k).value = n ? n.status : 'hadir'; $('h' + k).value = n && n.hadir != null ? n.hadir : '';
+    $('t' + k).value = n && n.total ? n.total : (data.totals[k] || '');
+    for (const f of ['st', 'h', 't']) $(f + k).oninput = () => { if (f === 'h' || f === 't') delete lama[k]; hitung(); };
+  }
+  hitung(); $('form').scrollIntoView();
+}
+async function simpan() {
+  const nilai = KELAS.map(baca), msg = $('msg');
+  if (!$('mulai').value) { msg.textContent = 'Isi tanggal Senin dulu.'; return; }
+  if (nilai.some(n => n.status === 'hadir' && n.persen == null)) { msg.textContent = 'Isi jumlah hadir dan total setiap kelas yang hadir.'; return; }
+  msg.textContent = 'Menyimpan…';
+  try {
+    await api('/api/admin/kajian', { method: 'POST', body: JSON.stringify({ id: editId, semester: +$('sem').value, mulai: $('mulai').value, nilai }) });
+    $('form').hidden = true; muat();
+  } catch (er) { msg.textContent = 'Gagal menyimpan: ' + er.message; }
+}
 try {
   const { publishableKey: pk } = await (await fetch('/api/config')).json();
   const host = atob(pk.split('_')[2]).replace(/\$$/, '');
   await load(`https://${host}/npm/@clerk/ui@1/dist/ui.browser.js`);
   await load(`https://${host}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`, { 'data-clerk-publishable-key': pk });
   await Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
-  if (!Clerk.user) {
-    $('status').textContent = 'Silakan masuk.';
-    Clerk.mountSignIn($('box'), { forceRedirectUrl: '/admin' });
-  } else {
-    $('out').hidden = false;
-    $('out').onclick = async () => { await Clerk.signOut(); location.reload(); };
+  if (!Clerk.user) { $('status').textContent = 'Silakan masuk.'; Clerk.mountSignIn($('box'), { forceRedirectUrl: '/admin' }); }
+  else {
+    $('out').hidden = false; $('out').onclick = async () => { await Clerk.signOut(); location.reload(); };
     const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + await Clerk.session.getToken() } });
-    $('status').textContent = res.ok
-      ? 'Berhasil masuk sebagai admin. Absensi menyusul di tahap 2.'
-      : 'Akun ini bukan admin. User ID Anda: ' + Clerk.user.id;
+    if (!res.ok) $('status').textContent = 'Akun ini bukan admin. User ID Anda: ' + Clerk.user.id;
+    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = muat; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
   }
-} catch (e) {
-  $('status').textContent = 'Gagal memuat login. Cek CLERK_PUBLISHABLE_KEY di Cloudflare lalu muat ulang.';
-}
+} catch (e) { $('status').textContent = 'Gagal memuat login. Cek CLERK_PUBLISHABLE_KEY di Cloudflare lalu muat ulang.'; }
 </script>
 </body>
 </html>
