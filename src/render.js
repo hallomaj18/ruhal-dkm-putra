@@ -30,3 +30,57 @@ export function rowsHtml(weeks) {
     return `<tr>\n            <td>${esc(w.label)}</td>\n            ${cells}\n            <td>${ov == null ? '–' : ov + '%'}${star}</td>\n          </tr>`;
   }).join('\n          ');
 }
+
+// ---- Halaqah ----
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
+export function labelHalaqah(tgl) {            // "2026-11-27" -> "Bulan November Pekan ke-4 (Jum'at, 27 November 2026)"
+  const a = new Date(tgl + 'T00:00:00Z');
+  return `Bulan ${BULAN[a.getUTCMonth()]} Pekan ke-${Math.ceil(a.getUTCDate() / 7)} (${HARI[a.getUTCDay()]}, ${a.getUTCDate()} ${BULAN[a.getUTCMonth()]} ${a.getUTCFullYear()})`;
+}
+const CHEV = '<svg class="chevron" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const sel = t => /^\d+%$/.test(t) ? `<td>${t}</td>` : `<td><span class="chip libur">${esc(t)}</span></td>`;
+export function halaqahHtml(weeks) {
+  return weeks.map(w => `    <details class="halaqah-period">
+      <summary class="halaqah-period-title"><span>${esc(w.label)}</span>${CHEV}</summary>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Jenjang</th>
+              <th>Kehadiran Murabbi</th>
+              <th>Kehadiran Santri</th>
+            </tr>
+          </thead>
+          <tbody>
+${w.nilai.map(n => `            <tr><td class="program">Kelas ${n.kelas}</td>${sel(n.murabbi)}${sel(n.santri)}</tr>`).join('\n')}
+          </tbody>
+        </table>
+      </div>
+    </details>
+`).join('\n');
+}
+
+// Isi panel semester yang belum punya tabel di halaman (mis. Semester 2).
+export function panelHtml(kajian, halaqah) {
+  return `
+    <div class="table-wrap">
+      <table class="heat">
+        <thead>
+          <tr>
+            <th>Periode</th><th>Kls 7</th><th>Kls 8</th><th>Kls 9</th><th>Kls 10</th><th>Kls 11</th><th>Kls 12</th><th>Keseluruhan</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml(kajian)}
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:12.5px; color:var(--ink-soft); margin-top:10px;">*Keseluruhan bertanda bintang dihitung sementara tanpa kelas yang masih "Menunggu" absensi, akan diperbarui setelah lengkap.</p>
+    <p style="font-size:12.5px; color:var(--ink-soft); margin-top:4px;">Makin pekat warna hijau, makin tinggi kehadiran. Pekan terbaru ada di baris paling atas.</p>
+    <div class="block-header" style="margin-top:72px;">
+      <div class="eyebrow">Rekap Mingguan</div>
+      <h2>Rekap Kehadiran Halaqah</h2>
+      <p>Kehadiran Halaqah dicatat per pekan, terpisah untuk Murabbi (pembina) dan santri, per jenjang Kelas 7-12.</p>
+    </div>
+${halaqahHtml(halaqah)}`;
+}

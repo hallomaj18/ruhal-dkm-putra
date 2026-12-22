@@ -27,11 +27,31 @@
   <p id="status">Memuat…</p>
   <div id="box"></div>
   <div id="app" hidden>
-    <div class="card">
-      <div class="bar"><h2>Kehadiran Kajian Kitab</h2>
-        <select id="sem" style="width:auto"><option value="1">Semester 1 (Ganjil)</option><option value="2">Semester 2 (Genap)</option></select></div>
+    <div class="bar">
+      <span><button id="tabK">Kajian Kitab</button> <button id="tabH" class="alt">Halaqah</button></span>
+      <select id="sem" style="width:auto"><option value="1">Semester 1 (Ganjil)</option><option value="2">Semester 2 (Genap)</option></select>
+    </div>
+    <div class="card" id="cardK">
+      <h2>Kehadiran Kajian Kitab</h2>
       <div id="list"></div>
       <button id="baru" style="margin-top:10px">+ Pekan baru</button>
+    </div>
+    <div class="card" id="cardH" hidden>
+      <h2>Rekap Kehadiran Halaqah</h2>
+      <div id="listH"></div>
+      <button id="baruH" style="margin-top:10px">+ Pekan baru</button>
+    </div>
+    <div class="card" id="formH" hidden>
+      <h2 id="judulH">Pekan baru</h2>
+      <p style="margin:8px 0 4px">Tanggal <b>Jum'at</b> halaqah</p>
+      <input type="date" id="tglH">
+      <div class="row" style="grid-template-columns:54px 1fr 1fr 58px"><small></small><small>Murabbi %</small><small>Santri %</small><small>Libur</small></div>
+      <div id="rowsH"></div>
+      <p style="margin:10px 0 4px">Keterangan libur (opsional, misal: camping)</p>
+      <input id="ketH" maxlength="40">
+      <p style="margin:8px 0 0"><small>Kosongkan kedua kolom kalau kelas itu tidak ada datanya.</small></p>
+      <div class="bar" style="margin-top:10px"><span id="msgH" role="status"></span>
+        <span><button class="alt" id="batalH">Batal</button> <button id="simpanH">Simpan</button></span></div>
     </div>
     <div class="card" id="form" hidden>
       <h2 id="judul">Pekan baru</h2>
@@ -112,6 +132,50 @@ async function simpan() {
     $('form').hidden = true; muat();
   } catch (er) { msg.textContent = 'Gagal menyimpan: ' + er.message; }
 }
+
+// ---------- Halaqah ----------
+let editH = null;
+async function muatH() {
+  const L = $('listH'); L.textContent = 'Memuat…'; let d;
+  try { d = await (await fetch('/api/halaqah?semester=' + $('sem').value)).json(); } catch { d = {}; }
+  L.textContent = '';
+  if (!d.weeks) { L.textContent = 'Database belum siap. Jalankan setup-halaqah.sql di Neon.'; return; }
+  if (!d.weeks.length) L.textContent = 'Belum ada data.';
+  for (const w of d.weeks) {
+    const r = document.createElement('div'); r.className = 'wk';
+    const s = document.createElement('span'); s.textContent = w.label;
+    const e = document.createElement('button'); e.className = 'alt'; e.textContent = 'Edit'; e.onclick = () => bukaH(w);
+    const x = document.createElement('button'); x.className = 'bad'; x.textContent = 'Hapus';
+    x.onclick = async () => { if (!confirm('Hapus ' + w.label + '?')) return; try { await api('/api/admin/halaqah?id=' + w.id, { method: 'DELETE' }); muatH(); } catch (er) { alert('Gagal: ' + er.message); } };
+    r.append(s, e, x); L.append(r);
+  }
+}
+function bukaH(w) {
+  editH = w ? w.id : null; $('formH').hidden = false; $('msgH').textContent = '';
+  $('judulH').textContent = w ? 'Edit ' + w.label : 'Pekan baru'; $('tglH').value = w ? w.tanggal : '';
+  const R = $('rowsH'); R.textContent = ''; let ket = '';
+  for (const k of KELAS) {
+    const n = w && w.nilai.find(x => x.kelas === k), pc = t => (/^(\d+)%$/.exec(t || '') || [])[1] ?? '';
+    const lb = n && !/^\d+%$/.test(n.murabbi); if (lb) ket = (/\((.*)\)/.exec(n.murabbi) || [])[1] || ket;
+    const r = document.createElement('div'); r.className = 'row'; r.style.gridTemplateColumns = '54px 1fr 1fr 58px';
+    r.innerHTML = `<b>Kls ${k}</b><input id="m${k}" type="number" min="0" max="100" inputmode="numeric"><input id="s${k}" type="number" min="0" max="100" inputmode="numeric"><input id="l${k}" type="checkbox" style="width:22px;height:22px">`;
+    R.append(r); $('m' + k).value = lb ? '' : pc(n && n.murabbi); $('s' + k).value = lb ? '' : pc(n && n.santri); $('l' + k).checked = !!lb;
+  }
+  $('ketH').value = ket; $('formH').scrollIntoView();
+}
+async function simpanH() {
+  const msg = $('msgH'); if (!$('tglH').value) { msg.textContent = 'Isi tanggal dulu.'; return; }
+  const nilai = KELAS.map(k => ({ kelas: k, murabbi: $('m' + k).value, santri: $('s' + k).value, libur: $('l' + k).checked }));
+  msg.textContent = 'Menyimpan…';
+  try {
+    await api('/api/admin/halaqah', { method: 'POST', body: JSON.stringify({ id: editH, semester: +$('sem').value, tanggal: $('tglH').value, ket: $('ketH').value, nilai }) });
+    $('formH').hidden = true; muatH();
+  } catch (er) { msg.textContent = 'Gagal menyimpan: ' + er.message; }
+}
+function tab(h) {
+  $('cardK').hidden = h; $('cardH').hidden = !h; $('form').hidden = true; $('formH').hidden = true;
+  $('tabK').className = h ? 'alt' : ''; $('tabH').className = h ? '' : 'alt'; (h ? muatH : muat)();
+}
 try {
   const { publishableKey: pk } = await (await fetch('/api/config')).json();
   const host = atob(pk.split('_')[2]).replace(/\$$/, '');
@@ -123,7 +187,7 @@ try {
     $('out').hidden = false; $('out').onclick = async () => { await Clerk.signOut(); location.reload(); };
     const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + await Clerk.session.getToken() } });
     if (!res.ok) $('status').textContent = 'Akun ini bukan admin. User ID Anda: ' + Clerk.user.id;
-    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = muat; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
+    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(!$('cardH').hidden); $('tabK').onclick = () => tab(false); $('tabH').onclick = () => tab(true); $('baruH').onclick = () => bukaH(null); $('batalH').onclick = () => { $('formH').hidden = true; }; $('simpanH').onclick = simpanH; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
   }
 } catch (e) { $('status').textContent = 'Gagal memuat login. Cek CLERK_PUBLISHABLE_KEY di Cloudflare lalu muat ulang.'; }
 </script>
