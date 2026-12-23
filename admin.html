@@ -18,6 +18,7 @@
   .wk{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
   .wk:first-child{border-top:0} .wk span{flex:1} .wk b{color:var(--g)}
   .row{display:grid;grid-template-columns:54px 1fr 70px 70px 48px;gap:6px;align-items:center;margin-top:8px}
+  .tbl{border-collapse:collapse;font-size:.8rem;width:100%} .tbl th,.tbl td{border:1px solid var(--line);padding:4px 6px;text-align:center} .tbl th{background:#e7f1ec} .tbl td:first-child,.tbl th:first-child{text-align:left;white-space:nowrap}
   .row small{color:#5b7a6d} #msg{min-height:1.2em;font-size:.9rem}
 </style>
 </head>
@@ -28,13 +29,24 @@
   <div id="box"></div>
   <div id="app" hidden>
     <div class="bar">
-      <span><button id="tabK">Kajian</button> <button id="tabH" class="alt">Halaqah</button> <button id="tabG" class="alt">Galeri</button> <button id="tabP" class="alt">Pembaruan</button></span>
+      <span><button id="tabK">Kajian</button> <button id="tabH" class="alt">Halaqah</button> <button id="tabG" class="alt">Galeri</button> <button id="tabP" class="alt">Pembaruan</button> <button id="tabR" class="alt">Rekap</button></span>
       <select id="sem" style="width:auto"><option value="1">Semester 1 (Ganjil)</option><option value="2">Semester 2 (Genap)</option></select>
     </div>
     <div class="card" id="cardK">
       <h2>Kehadiran Kajian Kitab</h2>
       <div id="list"></div>
       <button id="baru" style="margin-top:10px">+ Pekan baru</button>
+    </div>
+    <div class="card" id="cardR" hidden>
+      <h2>Rekap Kehadiran</h2>
+      <p style="margin:6px 0"><small>Hanya terlihat di halaman admin. Semester mengikuti pilihan di atas.</small></p>
+      <select id="rJenis"><option value="kajian">Kajian Kitab</option><option value="halaqah">Halaqah</option></select>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:8px"><span><small>Dari tanggal (opsional)</small><input type="date" id="rDari"></span><span><small>Sampai tanggal (opsional)</small><input type="date" id="rSampai"></span></div>
+      <div class="bar" style="margin-top:10px"><span id="msgR" role="status"></span><button id="rTampil">Tampilkan rekap</button></div>
+      <div id="hasilR" hidden>
+        <div class="bar" style="margin:12px 0"><span id="infoR"></span><span><button class="alt" id="rXlsx">Unduh Excel</button> <button id="rPdf">Unduh PDF</button></span></div>
+        <div id="tabelR"></div>
+      </div>
     </div>
     <div class="card" id="cardP" hidden>
       <h2>Pembaruan di Beranda</h2>
@@ -165,6 +177,49 @@ async function simpan() {
     $('form').hidden = true; muat();
     catat('Kehadiran', `Rekap kehadiran Kajian Kitab ${hs.label} ${editId ? 'diperbarui' : 'ditambahkan'}`);
   } catch (er) { msg.textContent = 'Gagal menyimpan: ' + er.message; }
+}
+
+// ---------- Rekap ----------
+let rekapTerakhir = null;
+const muatSkrip = src => new Promise((ok, no) => {
+  if (document.querySelector(`script[src="${src}"]`)) return ok();
+  const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('gagal memuat ' + src)); document.head.append(s);
+});
+function gambarTabel(induk, judul, t) {
+  const h = document.createElement('h2'); h.textContent = judul; h.style.margin = '14px 0 6px';
+  const w = document.createElement('div'); w.style.overflowX = 'auto';
+  const tb = document.createElement('table'); tb.className = 'tbl';
+  const tr = document.createElement('tr'); for (const x of t.head) { const th = document.createElement('th'); th.textContent = x; tr.append(th); }
+  const th = document.createElement('thead'); th.append(tr); tb.append(th);
+  const body = document.createElement('tbody');
+  for (const r of t.rows) { const row = document.createElement('tr'); for (const c of r) { const td = document.createElement('td'); td.textContent = c; row.append(td); } body.append(row); }
+  tb.append(body); w.append(tb); induk.append(h, w);
+}
+async function tampilRekap() {
+  const msg = $('msgR'), jenis = $('rJenis').value, sem = $('sem').value; msg.textContent = 'Memuat…';
+  try {
+    const R = await import('/rekap.js');
+    const d = await (await fetch(`/api/${jenis}?semester=${sem}`)).json();
+    if (!d.weeks) throw new Error('database belum siap');
+    const dari = $('rDari').value, sampai = $('rSampai').value, r = R.susun(jenis, d.weeks, { dari, sampai });
+    const judul = 'Rekap Kehadiran ' + (jenis === 'kajian' ? 'Kajian Kitab' : 'Halaqah') + ' - Ruhal & DKM Putra';
+    const periode = `Semester ${sem} (${sem === '1' ? 'Ganjil' : 'Genap'})` + (dari || sampai ? ` | ${dari ? R.tglIndo(dari) : 'awal'} s.d. ${sampai ? R.tglIndo(sampai) : 'akhir'}` : ' | seluruh periode');
+    rekapTerakhir = { R, jenis, sem, r, judul, periode };
+    const T = $('tabelR'); T.textContent = '';
+    if (!r.jumlah) { msg.textContent = 'Tidak ada data pada periode itu.'; $('hasilR').hidden = true; return; }
+    $('infoR').textContent = `${r.jumlah} ${jenis === 'kajian' ? 'pekan' : 'pertemuan'}`;
+    gambarTabel(T, 'Per Kelas', r.perKelas); gambarTabel(T, 'Per Bulan', r.perBulan); gambarTabel(T, 'Per ' + (jenis === 'kajian' ? 'Pekan' : 'Pertemuan'), r.perPekan);
+    $('hasilR').hidden = false; msg.textContent = '';
+  } catch (er) { msg.textContent = 'Gagal: ' + er.message; }
+}
+async function unduhRekap(tipe) {
+  if (!rekapTerakhir) return; const { R, jenis, sem, r, judul, periode } = rekapTerakhir, msg = $('msgR');
+  try {
+    msg.textContent = 'Menyiapkan…';
+    if (tipe === 'xlsx') { await muatSkrip('/vendor/xlsx.full.min.js'); XLSX.writeFile(R.keExcel({ XLSX }, r, judul, periode), R.namaBerkas(jenis, sem, 'xlsx')); }
+    else { await muatSkrip('/vendor/jspdf.umd.min.js'); await muatSkrip('/vendor/jspdf.plugin.autotable.min.js'); R.keDokumenPdf({ jsPDF: window.jspdf.jsPDF, autoTable: window.autoTable }, r, judul, periode).save(R.namaBerkas(jenis, sem, 'pdf')); }
+    msg.textContent = '';
+  } catch (er) { msg.textContent = 'Gagal mengunduh: ' + er.message; }
 }
 
 // ---------- Pembaruan ----------
@@ -306,9 +361,9 @@ async function simpanH() {
 }
 let tabAktif = 'K';
 function tab(t) {
-  tabAktif = t; $('cardK').hidden = t !== 'K'; $('cardH').hidden = t !== 'H'; $('cardG').hidden = t !== 'G'; $('cardP').hidden = t !== 'P'; $('form').hidden = true; $('formH').hidden = true;
-  for (const x of ['K', 'H', 'G', 'P']) $('tab' + x).className = x === t ? '' : 'alt';
-  ({ K: muat, H: muatH, G: muatG, P: muatP })[t]();
+  tabAktif = t; $('cardK').hidden = t !== 'K'; $('cardH').hidden = t !== 'H'; $('cardG').hidden = t !== 'G'; $('cardP').hidden = t !== 'P'; $('cardR').hidden = t !== 'R'; $('form').hidden = true; $('formH').hidden = true;
+  for (const x of ['K', 'H', 'G', 'P', 'R']) $('tab' + x).className = x === t ? '' : 'alt';
+  ({ K: muat, H: muatH, G: muatG, P: muatP, R: () => { $('hasilR').hidden = true; $('msgR').textContent = ''; } })[t]();
 }
 try {
   const { publishableKey: pk } = await (await fetch('/api/config')).json();
@@ -321,7 +376,7 @@ try {
     $('out').hidden = false; $('out').onclick = async () => { await Clerk.signOut(); location.reload(); };
     const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + await Clerk.session.getToken() } });
     if (!res.ok) $('status').textContent = 'Akun ini bukan admin. User ID Anda: ' + Clerk.user.id;
-    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(tabAktif); $('tabK').onclick = () => tab('K'); $('tabH').onclick = () => tab('H'); $('tabG').onclick = () => tab('G'); $('tabP').onclick = () => tab('P'); $('simpanP').onclick = simpanP;
+    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(tabAktif); $('tabK').onclick = () => tab('K'); $('tabH').onclick = () => tab('H'); $('tabG').onclick = () => tab('G'); $('tabP').onclick = () => tab('P'); $('tabR').onclick = () => tab('R'); $('rTampil').onclick = tampilRekap; $('rXlsx').onclick = () => unduhRekap('xlsx'); $('rPdf').onclick = () => unduhRekap('pdf'); $('simpanP').onclick = simpanP;
     $('waP').onclick = () => { const t = $('pesanP').value.trim(); if (!t) { $('noteP').textContent = 'Belum ada pesan.'; return; } window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); };
     $('salinP').onclick = async () => { try { await navigator.clipboard.writeText($('pesanP').value); $('noteP').textContent = 'Pesan tersalin.'; } catch { $('noteP').textContent = 'Tidak bisa menyalin otomatis. Pakai tombol WhatsApp.'; } }; $('batalP').onclick = () => { resetP(); }; $('keg').onchange = daftarFoto; $('kirim').onclick = kirim; $('kTambah').onclick = tambahKegiatan; $('baruH').onclick = () => bukaH(null); $('batalH').onclick = () => { $('formH').hidden = true; }; $('simpanH').onclick = simpanH; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
   }
