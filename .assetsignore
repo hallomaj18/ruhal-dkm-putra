@@ -12,3 +12,4 @@ setup.sql
 setup-halaqah.sql
 setup-galeri.sql
 setup-pembaruan.sql
+setup-khotib.sql

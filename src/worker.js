@@ -147,11 +147,65 @@ function periksaPembaruan(b) {
   return { tanggal, kategori: b.kategori, isi, id: b.id ? Number(b.id) : null };
 }
 
+// ---------- Khotib & imam Jumat ----------
+const FOTO_RE = /^v\d+\/ruhal-dkm-putra\/[A-Za-z0-9_-]+$/;
+const jumatValid = t => /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(Date.parse(t)) && new Date(t + 'T00:00:00Z').getUTCDay() === 5;
+async function bacaJadwalJumat(env) {
+  return db(env).query('SELECT j.tanggal::text AS tanggal, k.id, k.nama, k.asal, k.bio, k.foto FROM jadwal_jumat j JOIN khotib k ON k.id = j.khotib_id ORDER BY j.tanggal');
+}
+async function bacaSemuaKhotib(env) {
+  return db(env).query(`SELECT k.id, k.nama, k.asal, k.bio, k.foto, (SELECT string_agg(tanggal::text, ',' ORDER BY tanggal) FROM jadwal_jumat WHERE khotib_id = k.id) AS tanggal FROM khotib k ORDER BY 6 NULLS LAST, k.nama`);
+}
+function periksaKhotib(b) {
+  const bersih = (v, n) => String(v || '').replace(/[<>]/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, n);
+  const nama = bersih(b.nama, 100), foto = b.foto ? String(b.foto) : null, tanggal = b.tanggal ? String(b.tanggal) : null;
+  if (!nama || (foto && !FOTO_RE.test(foto)) || (tanggal && !jumatValid(tanggal))) return null;
+  return { id: b.id ? Number(b.id) : null, nama, asal: bersih(b.asal, 100), bio: String(b.bio || '').replace(/[<>]/g, '').trim().slice(0, 900), foto, tanggal };
+}
+async function simpanKhotib(env, d) {
+  const sql = db(env);
+  if (d.id) {
+    await sql.query('UPDATE khotib SET nama=$2, asal=$3, bio=$4, foto=$5 WHERE id=$1', [d.id, d.nama, d.asal, d.bio, d.foto]);
+    return d.id;
+  }
+  const r = await sql.query(`WITH k AS (INSERT INTO khotib(nama, asal, bio, foto) VALUES ($1,$2,$3,$4) RETURNING id),
+    j AS (INSERT INTO jadwal_jumat(tanggal, khotib_id) SELECT $5::date, id FROM k WHERE $5::date IS NOT NULL
+      ON CONFLICT (tanggal) DO UPDATE SET khotib_id = EXCLUDED.khotib_id)
+    SELECT id FROM k`, [d.nama, d.asal, d.bio, d.foto, d.tanggal]);
+  return r[0].id;
+}
+async function imporJumat(env, b) {
+  const baris = Array.isArray(b.baris) ? b.baris : [], seen = new Set(), ok = [];
+  for (const x of baris) {
+    const nama = String(x.nama || '').replace(/[<>]/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, 100), tanggal = String(x.tanggal || '');
+    if (!nama || !jumatValid(tanggal) || seen.has(tanggal)) return { error: `baris tidak valid atau ganda: ${tanggal} ${nama}` };
+    seen.add(tanggal); ok.push({ tanggal, nama });
+  }
+  if (!ok.length || ok.length > 60) return { error: 'jumlah baris harus 1 sampai 60' };
+  await db(env).query(`WITH d AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(tanggal date, nama text)),
+    n AS (INSERT INTO khotib(nama) SELECT DISTINCT nama FROM d WHERE nama NOT IN (SELECT nama FROM khotib) RETURNING id, nama),
+    a AS (SELECT id, nama FROM khotib UNION ALL SELECT id, nama FROM n)
+    INSERT INTO jadwal_jumat(tanggal, khotib_id) SELECT d.tanggal, (SELECT MIN(id) FROM a WHERE a.nama = d.nama) FROM d
+    ON CONFLICT (tanggal) DO UPDATE SET khotib_id = EXCLUDED.khotib_id`, [JSON.stringify(ok)]);
+  return { ok: true, jumlah: ok.length };
+}
+const aman = o => JSON.stringify(o).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+const jumatHtml = jadwal => `
+      <div class="block-header">
+        <div class="eyebrow">Jadwal Ibadah</div>
+        <h2>Jadwal Khotib &amp; Imam Sholat Jumat</h2>
+      </div>
+      <link rel="stylesheet" href="/khotib.css?v=1">
+      <div id="khotib-app"></div>
+      <script type="application/json" id="khotib-data">${aman({ jadwal })}</script>
+      <script src="/khotib.js?v=1" defer></script>
+    `;
+
 async function halamanUtama(request, env) {
   const res = await env.ASSETS.fetch(request);
   try {
-    const [k1, h1, k2, h2, gal, pb] = await Promise.race([
-      Promise.all([bacaKajian(env, 1), bacaHalaqah(env, 1), bacaKajian(env, 2), bacaHalaqah(env, 2), bacaGaleri(env).catch(() => null), bacaPembaruan(env).catch(() => null)]),
+    const [k1, h1, k2, h2, gal, pb, jm] = await Promise.race([
+      Promise.all([bacaKajian(env, 1), bacaHalaqah(env, 1), bacaKajian(env, 2), bacaHalaqah(env, 2), bacaGaleri(env).catch(() => null), bacaPembaruan(env).catch(() => null), bacaJadwalJumat(env).catch(() => null)]),
       new Promise((_, no) => setTimeout(() => no(new Error('lambat')), 3000))
     ]);
     const rw = new HTMLRewriter(), P = '#page-kehadiran .sem-panel[data-sem="1"] ';
@@ -175,6 +229,7 @@ async function halamanUtama(request, env) {
       rw.on('#updModal .updates-list', { element(e) { e.setInnerContent('\n' + pembaruanHtml(pb), { html: true }); } })
         .on('#updTitle time', { element(e) { e.setAttribute('datetime', pb[0].tanggal); e.setInnerContent(tglIndo(pb[0].tanggal)); } });
     }
+    if (jm && jm.length) rw.on('#jadwal-jumat', { element(e) { e.setInnerContent(jumatHtml(jm), { html: true }); } });
     const out = rw.transform(res);
     const h = new Headers(out.headers); h.delete('etag'); h.set('Cache-Control', 'no-cache');
     return new Response(out.body, { status: out.status, headers: h });
@@ -263,6 +318,40 @@ export default {
           return json({ ok: true });
         }
       } catch { return json({ error: 'database' }, 500); }
+    }
+    if (pathname === '/api/khotib' && m === 'GET') {
+      try { return json({ jadwal: await bacaJadwalJumat(env) }); } catch { return json({ error: 'database' }, 500); }
+    }
+    if (pathname === '/api/admin/khotib') {
+      if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
+      try {
+        if (m === 'GET') return json({ orang: await bacaSemuaKhotib(env) });
+        if (m === 'POST') {
+          const d = periksaKhotib(await request.json().catch(() => ({})));
+          return d ? json({ ok: true, id: await simpanKhotib(env, d) }) : json({ error: 'data tidak valid (tanggal harus hari Jum\'at)' }, 400);
+        }
+        if (m === 'DELETE') {
+          const id = Number(url.searchParams.get('id'));
+          if (!Number.isInteger(id)) return json({ error: 'id tidak valid' }, 400);
+          await db(env).query('DELETE FROM khotib WHERE id = $1', [id]);
+          return json({ ok: true });
+        }
+      } catch { return json({ error: 'database' }, 500); }
+    }
+    if (pathname === '/api/admin/jumat/set' && m === 'POST') {
+      if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
+      try {
+        const b = await request.json().catch(() => ({})), t = String(b.tanggal || ''), id = b.khotib_id == null ? null : Number(b.khotib_id);
+        if (!jumatValid(t) || (id !== null && !Number.isInteger(id))) return json({ error: "tanggal harus hari Jum'at" }, 400);
+        if (id === null) await db(env).query('DELETE FROM jadwal_jumat WHERE tanggal = $1', [t]);
+        else await db(env).query('INSERT INTO jadwal_jumat(tanggal, khotib_id) VALUES ($1,$2) ON CONFLICT (tanggal) DO UPDATE SET khotib_id = EXCLUDED.khotib_id', [t, id]);
+        return json({ ok: true });
+      } catch { return json({ error: 'database' }, 500); }
+    }
+    if (pathname === '/api/admin/jumat/impor' && m === 'POST') {
+      if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
+      try { const r = await imporJumat(env, await request.json().catch(() => ({}))); return json(r, r.error ? 400 : 200); }
+      catch { return json({ error: 'database' }, 500); }
     }
     if (pathname === '/api/admin/kajian') {
       if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);

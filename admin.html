@@ -29,13 +29,37 @@
   <div id="box"></div>
   <div id="app" hidden>
     <div class="bar">
-      <span><button id="tabK">Kajian</button> <button id="tabH" class="alt">Halaqah</button> <button id="tabG" class="alt">Galeri</button> <button id="tabP" class="alt">Pembaruan</button> <button id="tabR" class="alt">Rekap</button></span>
+      <span><button id="tabK">Kajian</button> <button id="tabH" class="alt">Halaqah</button> <button id="tabG" class="alt">Galeri</button> <button id="tabP" class="alt">Pembaruan</button> <button id="tabR" class="alt">Rekap</button> <button id="tabJ" class="alt">Khotib</button></span>
       <select id="sem" style="width:auto"><option value="1">Semester 1 (Ganjil)</option><option value="2">Semester 2 (Genap)</option></select>
     </div>
     <div class="card" id="cardK">
       <h2>Kehadiran Kajian Kitab</h2>
       <div id="list"></div>
       <button id="baru" style="margin-top:10px">+ Pekan baru</button>
+    </div>
+    <div class="card" id="cardJ" hidden>
+      <h2>Khotib &amp; Imam Jum'at</h2>
+      <p style="margin:6px 0"><small>Satu orang per Jum'at, dan khotib otomatis jadi imam. Foto dan biodata boleh diisi belakangan.</small></p>
+      <details style="margin:8px 0"><summary>Impor jadwal setahun sekaligus</summary>
+        <p style="margin:6px 0"><small>Satu baris per Jum'at: tanggal, lalu tanda | atau tab, lalu nama lengkap dengan gelar. Contoh: <code>2027-01-01 | Ust. Fulan, Lc.</code> atau <code>8/1/2027 | KH. Fulan, M.Pd.I</code>. Bisa ditempel langsung dari Excel (dua kolom).</small></p>
+        <textarea id="imporJ" rows="6" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit"></textarea>
+        <div class="bar" style="margin-top:6px"><span id="msgImporJ" role="status"></span><button id="imporJbtn">Impor</button></div></details>
+      <details style="margin:8px 0"><summary>Ubah khotib pada satu tanggal</summary>
+        <div style="display:grid;grid-template-columns:1fr 2fr;gap:6px;margin-top:6px"><input type="date" id="sTgl"><select id="sOrang"></select></div>
+        <div class="bar" style="margin-top:6px"><span id="msgSetJ" role="status"></span><span><button class="bad" id="sKosong">Kosongkan tanggal</button> <button id="sSimpan">Simpan</button></span></div></details>
+      <div class="bar" style="margin:10px 0"><input id="cariJ" type="search" placeholder="Cari nama…" style="flex:1"><button id="tambahJ">+ Orang</button></div>
+      <div id="formJ" hidden class="card" style="background:#f4f8f6;margin-bottom:10px">
+        <h2 id="judulJ">Orang baru</h2>
+        <p style="margin:8px 0 4px">Nama lengkap dengan gelar</p><input id="jNama" maxlength="100">
+        <div id="jTglBox"><p style="margin:8px 0 4px">Jum'at bertugas (opsional)</p><input type="date" id="jTgl"></div>
+        <p style="margin:8px 0 4px">Asal atau jabatan (opsional)</p><input id="jAsal" maxlength="100">
+        <p style="margin:8px 0 4px">Biodata singkat (opsional)</p><textarea id="jBio" rows="4" maxlength="900" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit"></textarea>
+        <p style="margin:8px 0 4px">Foto (opsional)</p>
+        <div style="display:flex;gap:10px;align-items:center"><img id="jPrev" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:#e7f1ec" hidden><input type="file" id="jFoto" accept="image/jpeg,image/png,image/webp"><button class="alt" id="jHapusFoto" hidden>Hapus foto</button></div>
+        <div class="bar" style="margin-top:10px"><span id="msgJ" role="status"></span>
+          <span><button class="bad" id="jHapus" hidden>Hapus orang</button> <button class="alt" id="jBatal">Batal</button> <button id="jSimpan">Simpan</button></span></div>
+      </div>
+      <div id="listJ"></div>
     </div>
     <div class="card" id="cardR" hidden>
       <h2>Rekap Kehadiran</h2>
@@ -177,6 +201,85 @@ async function simpan() {
     $('form').hidden = true; muat();
     catat('Kehadiran', `Rekap kehadiran Kajian Kitab ${hs.label} ${editId ? 'diperbarui' : 'ditambahkan'}`);
   } catch (er) { msg.textContent = 'Gagal menyimpan: ' + er.message; }
+}
+
+// ---------- Khotib & imam Jum'at ----------
+const BLNJ = { januari: 1, februari: 2, maret: 3, april: 4, mei: 5, juni: 6, juli: 7, agustus: 8, september: 9, oktober: 10, november: 11, desember: 12 };
+function parseTanggal(s) {
+  s = s.trim(); let y, m, d, x;
+  if ((x = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) [y, m, d] = [x[1], x[2], x[3]];
+  else if ((x = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(s))) [d, m, y] = [x[1], x[2], x[3]];
+  else if ((x = /^(?:[\w']+,?\s+)?(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/.exec(s)) && BLNJ[x[2].toLowerCase()]) [d, m, y] = [x[1], BLNJ[x[2].toLowerCase()], x[3]];
+  else return null;
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, t = new Date(iso + 'T00:00:00Z');
+  return isNaN(t) || t.toISOString().slice(0, 10) !== iso ? null : iso;
+}
+function parseImpor(teks) {
+  const baris = [], galat = [];
+  teks.split('\n').map(l => l.trim()).filter(Boolean).forEach((l, i) => {
+    const p = l.split(/\t|\|/).map(x => x.trim()).filter(Boolean), t = p[0] && parseTanggal(p[0]);
+    if (p.length < 2 || !t) return galat.push(`Baris ${i + 1}: tanggal atau nama tidak terbaca`);
+    if (new Date(t + 'T00:00:00Z').getUTCDay() !== 5) return galat.push(`Baris ${i + 1}: ${t} bukan hari Jum'at`);
+    baris.push({ tanggal: t, nama: p.slice(1).join(' ') });
+  });
+  const dobel = baris.map(b => b.tanggal).filter((t, i, a) => a.indexOf(t) !== i); if (dobel.length) galat.push('Tanggal ganda: ' + [...new Set(dobel)].join(', '));
+  return { baris, galat };
+}
+const BLNJ_PENDEK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+let orangJ = [], editJ = null, fotoJ = null;
+const fotoUrl = (k, px) => `https://res.cloudinary.com/g8fgmgs5/image/upload/c_thumb,g_face,w_${px},h_${px},f_jpg,q_auto/${k}.jpg`;
+async function muatJ() {
+  $('listJ').textContent = 'Memuat…';
+  try { orangJ = (await api('/api/admin/khotib')).orang; } catch { $('listJ').textContent = 'Database belum siap. Jalankan setup-khotib.sql di Neon.'; return; }
+  gambarJ();
+}
+function gambarJ() {
+  const pil = $('sOrang'), dipilih = pil.value; pil.textContent = ''; for (const o of [...orangJ].sort((x, y) => x.nama.localeCompare(y.nama))) { const op = document.createElement('option'); op.value = o.id; op.textContent = o.nama; pil.append(op); } if (dipilih) pil.value = dipilih;
+  const L = $('listJ'), q = $('cariJ').value.trim().toLowerCase(); L.textContent = '';
+  const ds = orangJ.filter(o => !q || o.nama.toLowerCase().includes(q));
+  if (!ds.length) L.textContent = orangJ.length ? 'Tidak ada yang cocok.' : 'Belum ada data. Impor jadwal di atas atau klik + Orang.';
+  for (const o of ds) {
+    const r = document.createElement('div'); r.className = 'wk';
+    const ds2 = o.tanggal ? o.tanggal.split(',').map(t => { const [y, m, d] = t.split('-').map(Number); return d + ' ' + BLNJ_PENDEK[m - 1]; }).join(', ') : 'belum dijadwalkan';
+    const s = document.createElement('span'); s.textContent = `${ds2} · ${o.nama}` + (o.foto ? '' : ' · tanpa foto'); s.style.fontSize = '.9rem';
+    const e = document.createElement('button'); e.className = 'alt'; e.textContent = 'Edit'; e.onclick = () => bukaJ(o);
+    r.append(s, e); L.append(r);
+  }
+}
+function bukaJ(o) {
+  editJ = o ? o.id : null; fotoJ = o ? o.foto : null; $('formJ').hidden = false; $('msgJ').textContent = '';
+  $('judulJ').textContent = o ? 'Edit ' + o.nama : 'Orang baru'; $('jNama').value = o ? o.nama : ''; $('jTgl').value = ''; $('jTglBox').hidden = !!o;
+  $('jAsal').value = o ? o.asal : ''; $('jBio').value = o ? o.bio : ''; $('jFoto').value = ''; $('jHapus').hidden = !o; segarkanFotoJ(); $('formJ').scrollIntoView();
+}
+function segarkanFotoJ() { $('jPrev').hidden = $('jHapusFoto').hidden = !fotoJ; if (fotoJ) $('jPrev').src = fotoUrl(fotoJ, 128); }
+async function unggahFotoJ(file) {
+  const t = await api('/api/admin/foto?tanda=1', { method: 'POST', body: '{}' }), fd = new FormData();
+  fd.append('file', await kecilkan(file, 800, 0.85), 'foto.jpg'); fd.append('api_key', t.api_key); fd.append('timestamp', t.timestamp); fd.append('folder', t.folder); fd.append('signature', t.signature);
+  const up = await fetch(`https://api.cloudinary.com/v1_1/${t.cloud}/image/upload`, { method: 'POST', body: fd }), j = await up.json();
+  if (!up.ok) throw new Error((j.error && j.error.message) || up.status); return `v${j.version}/${j.public_id}`;
+}
+async function simpanJ() {
+  const msg = $('msgJ'); if (!$('jNama').value.trim()) { msg.textContent = 'Isi nama dulu.'; return; }
+  if ($('jTgl').value && new Date($('jTgl').value + 'T00:00:00Z').getUTCDay() !== 5) { msg.textContent = "Tanggal itu bukan hari Jum'at."; return; }
+  try {
+    msg.textContent = 'Menyimpan…'; const f = $('jFoto').files[0]; if (f) fotoJ = await unggahFotoJ(f);
+    await api('/api/admin/khotib', { method: 'POST', body: JSON.stringify({ id: editJ, nama: $('jNama').value, tanggal: editJ ? null : ($('jTgl').value || null), asal: $('jAsal').value, bio: $('jBio').value, foto: fotoJ }) });
+    $('formJ').hidden = true; muatJ();
+  } catch (er) { msg.textContent = 'Gagal menyimpan: ' + er.message; }
+}
+async function aturJadwalJ(kosong) {
+  const m = $('msgSetJ'), t = $('sTgl').value; if (!t) { m.textContent = 'Pilih tanggal dulu.'; return; }
+  if (new Date(t + 'T00:00:00Z').getUTCDay() !== 5) { m.textContent = "Tanggal itu bukan hari Jum'at."; return; }
+  try { await api('/api/admin/jumat/set', { method: 'POST', body: JSON.stringify({ tanggal: t, khotib_id: kosong ? null : +$('sOrang').value }) }); m.textContent = kosong ? 'Tanggal dikosongkan.' : 'Tersimpan.'; muatJ(); }
+  catch (er) { m.textContent = 'Gagal: ' + er.message; }
+}
+async function imporJ() {
+  const m = $('msgImporJ'), { baris, galat } = parseImpor($('imporJ').value);
+  if (galat.length) { m.textContent = galat.slice(0, 3).join(' | ') + (galat.length > 3 ? ` (+${galat.length - 3} lagi)` : ''); return; }
+  if (!baris.length) { m.textContent = 'Belum ada baris.'; return; }
+  if (!confirm(`Impor ${baris.length} Jum'at? Tanggal yang sudah ada akan diganti.`)) return;
+  try { m.textContent = 'Mengimpor…'; const r = await api('/api/admin/jumat/impor', { method: 'POST', body: JSON.stringify({ baris }) }); m.textContent = `${r.jumlah} Jum'at terimpor.`; $('imporJ').value = ''; muatJ(); }
+  catch (er) { m.textContent = 'Gagal: ' + er.message; }
 }
 
 // ---------- Rekap ----------
@@ -361,9 +464,9 @@ async function simpanH() {
 }
 let tabAktif = 'K';
 function tab(t) {
-  tabAktif = t; $('cardK').hidden = t !== 'K'; $('cardH').hidden = t !== 'H'; $('cardG').hidden = t !== 'G'; $('cardP').hidden = t !== 'P'; $('cardR').hidden = t !== 'R'; $('form').hidden = true; $('formH').hidden = true;
-  for (const x of ['K', 'H', 'G', 'P', 'R']) $('tab' + x).className = x === t ? '' : 'alt';
-  ({ K: muat, H: muatH, G: muatG, P: muatP, R: () => { $('hasilR').hidden = true; $('msgR').textContent = ''; } })[t]();
+  tabAktif = t; $('cardK').hidden = t !== 'K'; $('cardH').hidden = t !== 'H'; $('cardG').hidden = t !== 'G'; $('cardP').hidden = t !== 'P'; $('cardR').hidden = t !== 'R'; $('cardJ').hidden = t !== 'J'; $('form').hidden = true; $('formH').hidden = true;
+  for (const x of ['K', 'H', 'G', 'P', 'R', 'J']) $('tab' + x).className = x === t ? '' : 'alt';
+  ({ K: muat, H: muatH, G: muatG, P: muatP, J: muatJ, R: () => { $('hasilR').hidden = true; $('msgR').textContent = ''; } })[t]();
 }
 try {
   const { publishableKey: pk } = await (await fetch('/api/config')).json();
@@ -376,7 +479,7 @@ try {
     $('out').hidden = false; $('out').onclick = async () => { await Clerk.signOut(); location.reload(); };
     const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + await Clerk.session.getToken() } });
     if (!res.ok) $('status').textContent = 'Akun ini bukan admin. User ID Anda: ' + Clerk.user.id;
-    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(tabAktif); $('tabK').onclick = () => tab('K'); $('tabH').onclick = () => tab('H'); $('tabG').onclick = () => tab('G'); $('tabP').onclick = () => tab('P'); $('tabR').onclick = () => tab('R'); $('rTampil').onclick = tampilRekap; $('rXlsx').onclick = () => unduhRekap('xlsx'); $('rPdf').onclick = () => unduhRekap('pdf'); $('simpanP').onclick = simpanP;
+    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(tabAktif); $('tabK').onclick = () => tab('K'); $('tabH').onclick = () => tab('H'); $('tabG').onclick = () => tab('G'); $('tabP').onclick = () => tab('P'); $('tabR').onclick = () => tab('R'); $('tabJ').onclick = () => tab('J'); $('cariJ').oninput = gambarJ; $('tambahJ').onclick = () => bukaJ(null); $('jBatal').onclick = () => { $('formJ').hidden = true; }; $('jSimpan').onclick = simpanJ; $('imporJbtn').onclick = imporJ; $('sSimpan').onclick = () => aturJadwalJ(false); $('sKosong').onclick = () => aturJadwalJ(true); $('jHapusFoto').onclick = () => { fotoJ = null; $('jFoto').value = ''; segarkanFotoJ(); }; $('jHapus').onclick = async () => { if (!confirm('Hapus orang ini beserta jadwalnya?')) return; try { await api('/api/admin/khotib?id=' + editJ, { method: 'DELETE' }); $('formJ').hidden = true; muatJ(); } catch (er) { $('msgJ').textContent = 'Gagal: ' + er.message; } }; $('rTampil').onclick = tampilRekap; $('rXlsx').onclick = () => unduhRekap('xlsx'); $('rPdf').onclick = () => unduhRekap('pdf'); $('simpanP').onclick = simpanP;
     $('waP').onclick = () => { const t = $('pesanP').value.trim(); if (!t) { $('noteP').textContent = 'Belum ada pesan.'; return; } window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); };
     $('salinP').onclick = async () => { try { await navigator.clipboard.writeText($('pesanP').value); $('noteP').textContent = 'Pesan tersalin.'; } catch { $('noteP').textContent = 'Tidak bisa menyalin otomatis. Pakai tombol WhatsApp.'; } }; $('batalP').onclick = () => { resetP(); }; $('keg').onchange = daftarFoto; $('kirim').onclick = kirim; $('kTambah').onclick = tambahKegiatan; $('baruH').onclick = () => bukaH(null); $('batalH').onclick = () => { $('formH').hidden = true; }; $('simpanH').onclick = simpanH; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
   }
