@@ -1,5 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import { isAdmin } from '../functions/_lib/auth.js';
+import { amankan } from './security.js';
 import { rowsHtml, labelPekan, labelHalaqah, halaqahHtml, panelHtml, galeriPanelHtml, itemHtml, normNama, KATEGORI, KAT_PEMBARUAN, pembaruanHtml, tglIndo, KELAS } from './render.js';
 
 const json = (o, status = 200) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -201,11 +202,21 @@ const jumatHtml = jadwal => `
       <script src="/khotib.js?v=1" defer></script>
     `;
 
-async function halamanUtama(request, env) {
+const KUNCI_CACHE = new Request('https://cache.internal/data-halaman-v1');
+async function ambilDataHalaman(env, ctx) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const hit = cache && await cache.match(KUNCI_CACHE).catch(() => null);
+  if (hit) return hit.json();
+  const data = await Promise.all([bacaKajian(env, 1), bacaHalaqah(env, 1), bacaKajian(env, 2), bacaHalaqah(env, 2), bacaGaleri(env).catch(() => null), bacaPembaruan(env).catch(() => null), bacaJadwalJumat(env).catch(() => null)]);
+  if (cache) ctx.waitUntil(cache.put(KUNCI_CACHE, new Response(JSON.stringify(data), { headers: { 'Cache-Control': 'max-age=30', 'Content-Type': 'application/json' } })).catch(() => {}));
+  return data;
+}
+
+async function halamanUtama(request, env, ctx) {
   const res = await env.ASSETS.fetch(request);
   try {
     const [k1, h1, k2, h2, gal, pb, jm] = await Promise.race([
-      Promise.all([bacaKajian(env, 1), bacaHalaqah(env, 1), bacaKajian(env, 2), bacaHalaqah(env, 2), bacaGaleri(env).catch(() => null), bacaPembaruan(env).catch(() => null), bacaJadwalJumat(env).catch(() => null)]),
+      ambilDataHalaman(env, ctx),
       new Promise((_, no) => setTimeout(() => no(new Error('lambat')), 3000))
     ]);
     const rw = new HTMLRewriter(), P = '#page-kehadiran .sem-panel[data-sem="1"] ';
@@ -236,10 +247,19 @@ async function halamanUtama(request, env) {
   } catch { return res; }   // database bermasalah: tampilkan versi statis, web tetap hidup
 }
 
+const BATAS_BODY = 256 * 1024;
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url), tulis = request.method === 'POST' || request.method === 'DELETE';
+    if (pathname.startsWith('/api/admin/') && Number(request.headers.get('content-length') || 0) > BATAS_BODY) return amankan(json({ error: 'permintaan terlalu besar' }, 413), request);
+    const res = await tangani(request, env, ctx);
+    if (pathname.startsWith('/api/admin/') && tulis && res.ok && typeof caches !== 'undefined') ctx.waitUntil(caches.default.delete(KUNCI_CACHE).catch(() => {}));
+    return amankan(res, request);
+  }
+};
+async function tangani(request, env, ctx) {
     const url = new URL(request.url), { pathname } = url, m = request.method;
-    if (pathname === '/' || pathname === '/index.html') return halamanUtama(request, env);
+    if (pathname === '/' || pathname === '/index.html') return halamanUtama(request, env, ctx);
     if (pathname === '/api/config') return json({ publishableKey: env.CLERK_PUBLISHABLE_KEY || null });
     if (pathname === '/api/me') { const ok = await isAdmin(request, env); return json({ admin: ok }, ok ? 200 : 403); }
     if (pathname === '/api/kajian' && m === 'GET') {
@@ -369,5 +389,4 @@ export default {
       } catch (e) { return json({ error: 'database' }, 500); }
     }
     return env.ASSETS.fetch(request);
-  }
-};
+}
