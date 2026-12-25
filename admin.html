@@ -39,7 +39,7 @@
     </div>
     <div class="card" id="cardJ" hidden>
       <h2>Khotib &amp; Imam Jum'at</h2>
-      <p style="margin:6px 0"><small>Satu orang per Jum'at, dan khotib otomatis jadi imam. Foto dan biodata boleh diisi belakangan.</small></p>
+      <p style="margin:6px 0"><small>Satu orang per Jum'at, dan khotib otomatis jadi imam. Foto boleh diisi belakangan.</small></p>
       <details style="margin:8px 0"><summary>Impor jadwal setahun sekaligus</summary>
         <p style="margin:6px 0"><small>Satu baris per Jum'at: tanggal, lalu tanda | atau tab, lalu nama lengkap dengan gelar. Contoh: <code>2027-01-01 | Ust. Fulan, Lc.</code> atau <code>8/1/2027 | KH. Fulan, M.Pd.I</code>. Bisa ditempel langsung dari Excel (dua kolom).</small></p>
         <textarea id="imporJ" rows="6" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit"></textarea>
@@ -52,8 +52,7 @@
         <h2 id="judulJ">Orang baru</h2>
         <p style="margin:8px 0 4px">Nama lengkap dengan gelar</p><input id="jNama" maxlength="100">
         <div id="jTglBox"><p style="margin:8px 0 4px">Jum'at bertugas (opsional)</p><input type="date" id="jTgl"></div>
-        <p style="margin:8px 0 4px">Asal atau jabatan (opsional)</p><input id="jAsal" maxlength="100">
-        <p style="margin:8px 0 4px">Biodata singkat (opsional)</p><textarea id="jBio" rows="4" maxlength="900" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit"></textarea>
+        <p style="margin:8px 0 4px">Jabatan (opsional)</p><input id="jAsal" maxlength="100" placeholder="Contoh: Pengajar Ma'had Husnul Khotimah">
         <p style="margin:8px 0 4px">Foto (opsional)</p>
         <div style="display:flex;gap:10px;align-items:center"><img id="jPrev" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:#e7f1ec" hidden><input type="file" id="jFoto" accept="image/jpeg,image/png,image/webp"><button class="alt" id="jHapusFoto" hidden>Hapus foto</button></div>
         <div class="bar" style="margin-top:10px"><span id="msgJ" role="status"></span>
@@ -249,7 +248,7 @@ function gambarJ() {
 function bukaJ(o) {
   editJ = o ? o.id : null; fotoJ = o ? o.foto : null; $('formJ').hidden = false; $('msgJ').textContent = '';
   $('judulJ').textContent = o ? 'Edit ' + o.nama : 'Orang baru'; $('jNama').value = o ? o.nama : ''; $('jTgl').value = ''; $('jTglBox').hidden = !!o;
-  $('jAsal').value = o ? o.asal : ''; $('jBio').value = o ? o.bio : ''; $('jFoto').value = ''; $('jHapus').hidden = !o; segarkanFotoJ(); $('formJ').scrollIntoView();
+  $('jAsal').value = o ? o.asal : ''; $('jFoto').value = ''; $('jHapus').hidden = !o; segarkanFotoJ(); $('formJ').scrollIntoView();
 }
 function segarkanFotoJ() { $('jPrev').hidden = $('jHapusFoto').hidden = !fotoJ; if (fotoJ) $('jPrev').src = fotoUrl(fotoJ, 128); }
 async function unggahFotoJ(file) {
@@ -263,7 +262,7 @@ async function simpanJ() {
   if ($('jTgl').value && new Date($('jTgl').value + 'T00:00:00Z').getUTCDay() !== 5) { msg.textContent = "Tanggal itu bukan hari Jum'at."; return; }
   try {
     msg.textContent = 'Menyimpan…'; const f = $('jFoto').files[0]; if (f) fotoJ = await unggahFotoJ(f);
-    await api('/api/admin/khotib', { method: 'POST', body: JSON.stringify({ id: editJ, nama: $('jNama').value, tanggal: editJ ? null : ($('jTgl').value || null), asal: $('jAsal').value, bio: $('jBio').value, foto: fotoJ }) });
+    await api('/api/admin/khotib', { method: 'POST', body: JSON.stringify({ id: editJ, nama: $('jNama').value, tanggal: editJ ? null : ($('jTgl').value || null), asal: $('jAsal').value, foto: fotoJ }) });
     $('formJ').hidden = true; muatJ();
   } catch (er) { msg.textContent = 'Gagal menyimpan: ' + er.message; }
 }

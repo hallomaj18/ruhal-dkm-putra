@@ -33,12 +33,12 @@
   function buka(i, arah = 0) {
     const p = items[i]; dlg._i = i; dlg.textContent = '';
     const dalam = el('div', 'kj-in' + (arah ? (arah > 0 ? ' kj-r' : ' kj-l') : ''));
-    const nm = el('p', 'kj-name', p.nama), asal = el('p', 'kj-date', p.asal), bio = el('p', 'kj-bio', p.bio || 'Biodata belum ditambahkan.');
+    const nm = el('p', 'kj-name', p.nama), asal = el('p', 'kj-date', p.asal);
     const acts = el('div', 'kj-acts');
     const wa = tombol('kj-btn main', 'wa', 'Bagikan ke WhatsApp'); wa.onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(`*Khotib & imam Jum'at, ${tgl(p.tanggal)}*\n${p.nama}\n\nJadwal lengkap: ${location.origin}/`), '_blank', 'noopener');
     const kal = tombol('kj-btn', 'cal', 'Tambah ke kalender'); kal.onclick = () => ics(p);
     acts.append(wa, kal);
-    dalam.append(avatar(p, 112), el('p', 'kj-badge', "Jum'at, " + tgl(p.tanggal)), nm, asal, bio, acts);
+    dalam.append(avatar(p, 112), el('p', 'kj-badge', "Jum'at, " + tgl(p.tanggal)), nm, ...(p.asal ? [asal] : []), acts);
     const lain = items.map((q, j) => [q, j]).filter(([q, j]) => q.id === p.id && j !== i);
     if (lain.length) { const bl = el('div', 'kj-acts'); bl.append(el('p', 'kj-date', 'Bertugas juga pada:')); for (const [q, j] of lain) { const c = el('button', 'kj-chip', tgl(q.tanggal)); c.type = 'button'; c.onclick = () => buka(j, j > i ? 1 : -1); bl.append(c); } dalam.append(bl); }
     const nav = el('div', 'kj-nav'), pv = tombol('kj-btn', 'left', "Sebelumnya"), nx = tombol('kj-btn', 'right', 'Berikutnya', true), tt = tombol('kj-btn', 'x', 'Tutup');

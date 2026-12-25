@@ -152,27 +152,27 @@ function periksaPembaruan(b) {
 const FOTO_RE = /^v\d+\/ruhal-dkm-putra\/[A-Za-z0-9_-]+$/;
 const jumatValid = t => /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(Date.parse(t)) && new Date(t + 'T00:00:00Z').getUTCDay() === 5;
 async function bacaJadwalJumat(env) {
-  return db(env).query('SELECT j.tanggal::text AS tanggal, k.id, k.nama, k.asal, k.bio, k.foto FROM jadwal_jumat j JOIN khotib k ON k.id = j.khotib_id ORDER BY j.tanggal');
+  return db(env).query('SELECT j.tanggal::text AS tanggal, k.id, k.nama, k.asal, k.foto FROM jadwal_jumat j JOIN khotib k ON k.id = j.khotib_id ORDER BY j.tanggal');
 }
 async function bacaSemuaKhotib(env) {
-  return db(env).query(`SELECT k.id, k.nama, k.asal, k.bio, k.foto, (SELECT string_agg(tanggal::text, ',' ORDER BY tanggal) FROM jadwal_jumat WHERE khotib_id = k.id) AS tanggal FROM khotib k ORDER BY 6 NULLS LAST, k.nama`);
+  return db(env).query(`SELECT k.id, k.nama, k.asal, k.foto, (SELECT string_agg(tanggal::text, ',' ORDER BY tanggal) FROM jadwal_jumat WHERE khotib_id = k.id) AS tanggal FROM khotib k ORDER BY 5 NULLS LAST, k.nama`);
 }
 function periksaKhotib(b) {
   const bersih = (v, n) => String(v || '').replace(/[<>]/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, n);
   const nama = bersih(b.nama, 100), foto = b.foto ? String(b.foto) : null, tanggal = b.tanggal ? String(b.tanggal) : null;
   if (!nama || (foto && !FOTO_RE.test(foto)) || (tanggal && !jumatValid(tanggal))) return null;
-  return { id: b.id ? Number(b.id) : null, nama, asal: bersih(b.asal, 100), bio: String(b.bio || '').replace(/[<>]/g, '').trim().slice(0, 900), foto, tanggal };
+  return { id: b.id ? Number(b.id) : null, nama, asal: bersih(b.asal, 100), foto, tanggal };
 }
 async function simpanKhotib(env, d) {
   const sql = db(env);
   if (d.id) {
-    await sql.query('UPDATE khotib SET nama=$2, asal=$3, bio=$4, foto=$5 WHERE id=$1', [d.id, d.nama, d.asal, d.bio, d.foto]);
+    await sql.query('UPDATE khotib SET nama=$2, asal=$3, foto=$4 WHERE id=$1', [d.id, d.nama, d.asal, d.foto]);
     return d.id;
   }
-  const r = await sql.query(`WITH k AS (INSERT INTO khotib(nama, asal, bio, foto) VALUES ($1,$2,$3,$4) RETURNING id),
-    j AS (INSERT INTO jadwal_jumat(tanggal, khotib_id) SELECT $5::date, id FROM k WHERE $5::date IS NOT NULL
+  const r = await sql.query(`WITH k AS (INSERT INTO khotib(nama, asal, foto) VALUES ($1,$2,$3) RETURNING id),
+    j AS (INSERT INTO jadwal_jumat(tanggal, khotib_id) SELECT $4::date, id FROM k WHERE $4::date IS NOT NULL
       ON CONFLICT (tanggal) DO UPDATE SET khotib_id = EXCLUDED.khotib_id)
-    SELECT id FROM k`, [d.nama, d.asal, d.bio, d.foto, d.tanggal]);
+    SELECT id FROM k`, [d.nama, d.asal, d.foto, d.tanggal]);
   return r[0].id;
 }
 async function imporJumat(env, b) {
