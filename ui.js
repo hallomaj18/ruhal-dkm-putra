@@ -11,7 +11,7 @@
       el.addEventListener('animationend', e => { if (e.target !== el) return; el.classList.remove('m-item', 'm-in'); el.style.removeProperty('--i'); }, { once: true });
     });
   }
-  const WATCH = '.qcard, .gallery-grid > .gitem, .role-item, .org-frame, .updates-list > li, .kj-hero';
+  const WATCH = '.qcard, .gallery-grid > .gitem, .role-item, .org-frame, .updates-list > li, .kj-hero, .sh-card';
   const io = new IntersectionObserver(es => {
     const vis = es.filter(e => e.isIntersecting).map(e => e.target).sort((a, b) => a.compareDocumentPosition(b) & 4 ? -1 : 1);
     vis.forEach(el => io.unobserve(el)); reveal(vis);

@@ -202,6 +202,19 @@ const jumatHtml = jadwal => `
       <script src="/khotib.js?v=1" defer></script>
     `;
 
+// ---------- Pengaturan waktu shalat ----------
+const WKT = ['subuh', 'zuhur', 'asar', 'magrib', 'isya'];
+const jepit = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(+v) ? Math.round(+v) : 0));
+function rapikanP(p) { const m = (p && p.menit) || {}, o = { hijri: jepit(p && p.hijri, -2, 2), menit: {} }; for (const k of WKT) o.menit[k] = jepit(m[k] !== undefined ? m[k] : 3, -15, 15); return o; }
+async function bacaPengaturan(env) {
+  try { const r = await db(env).query("SELECT nilai FROM pengaturan WHERE kunci = 'waktu_shalat'"); return rapikanP(r[0] && r[0].nilai); } catch { return rapikanP(null); }
+}
+function periksaPengaturan(b) {
+  const ok = (v, a, z) => Number.isInteger(v) && v >= a && v <= z;
+  if (!b || !ok(b.hijri, -2, 2) || !b.menit || !WKT.every(k => ok(b.menit[k], -15, 15))) return null;
+  return rapikanP(b);
+}
+
 const KUNCI_CACHE = new Request('https://cache.internal/data-halaman-v1');
 async function ambilDataHalaman(env, ctx) {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
@@ -372,6 +385,16 @@ async function tangani(request, env, ctx) {
       if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
       try { const r = await imporJumat(env, await request.json().catch(() => ({}))); return json(r, r.error ? 400 : 200); }
       catch { return json({ error: 'database' }, 500); }
+    }
+    if (pathname === '/api/pengaturan' && m === 'GET') return Response.json(await bacaPengaturan(env), { headers: { 'Cache-Control': 'public, max-age=60' } });
+    if (pathname === '/api/admin/pengaturan' && m === 'POST') {
+      if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
+      try {
+        const d = periksaPengaturan(await request.json().catch(() => null));
+        if (!d) return json({ error: 'nilai di luar batas (Hijriah -2 sampai 2, menit -15 sampai 15)' }, 400);
+        await db(env).query("INSERT INTO pengaturan(kunci, nilai) VALUES ('waktu_shalat', $1::jsonb) ON CONFLICT (kunci) DO UPDATE SET nilai = EXCLUDED.nilai", [JSON.stringify(d)]);
+        return json({ ok: true });
+      } catch { return json({ error: 'database' }, 500); }
     }
     if (pathname === '/api/admin/kajian') {
       if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);

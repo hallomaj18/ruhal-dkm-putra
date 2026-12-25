@@ -1,0 +1,58 @@
+/* Waktu shalat: minimalis, tanpa gambar latar */
+.sh-slot{ margin: 8px 0 40px; }
+.sh-card{ background:var(--white); border:1px solid var(--line); border-radius:var(--radius-lg); padding:clamp(18px,4vw,26px); max-width:640px; margin:0 auto; text-align:left; }
+.sh-card .sh-top{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.sh-card .sh-loc{ display:flex; align-items:center; gap:8px; font-weight:600; color:var(--ink); font-size:15px; }
+.sh-ic{ width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.sh-card .sh-loc .sh-ic{ color:var(--accent); }
+.sh-card .sh-ghost{ display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:transparent; color:var(--ink-soft); border-radius:999px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; transition:border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), background var(--duration-fast) var(--ease-standard); }
+.sh-card .sh-ghost:hover:not(:disabled){ border-color:var(--accent-soft); color:var(--accent-ink); background:var(--accent-tint); }
+.sh-card .sh-ghost:disabled{ opacity:.55; cursor:default; }
+.sh-card .sh-ghost .sh-ic{ width:15px; height:15px; }
+.sh-card .sh-date{ margin:10px 0 0; font-size:13.5px; color:var(--ink-soft); }
+.sh-card .sh-count{ margin:18px 0 0; font-size:clamp(40px,11vw,56px); font-weight:700; letter-spacing:-.03em; line-height:1; color:var(--ink); font-variant-numeric:tabular-nums; }
+.sh-card .sh-next{ margin:8px 0 0; font-size:14.5px; color:var(--ink-soft); }
+.sh-sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.sh-card .sh-times{ position:relative; display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:22px; }
+.sh-card .sh-time{ position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:12px 2px 11px; border-radius:12px; color:var(--ink); transition:opacity var(--duration-standard) var(--ease-standard), color var(--duration-fast) var(--ease-standard); }
+.sh-card .sh-time .sh-ic{ width:20px; height:20px; color:var(--ink-soft); transition:color var(--duration-fast) var(--ease-standard); }
+.sh-card .sh-n{ font-size:12px; color:var(--ink-soft); }
+.sh-card .sh-t{ font-size:clamp(14px,3.9vw,16.5px); font-weight:650; font-variant-numeric:tabular-nums; }
+.sh-card .sh-time.lewat{ opacity:.45; }
+.sh-card .sh-time.berikut .sh-ic, .sh-time.berikut .sh-n{ color:var(--accent-ink); }
+.sh-card .sh-ind{ position:absolute; z-index:0; top:0; bottom:0; left:0; width:calc((100% - 24px) / 5); border-radius:12px; background:var(--accent-tint); box-shadow:inset 0 0 0 1.5px var(--accent); transform:translateX(calc(var(--n, 0) * (100% + 6px))); }
+.sh-card .sh-ind[data-ready]{ transition:transform var(--duration-spring) var(--ease-spring); }
+.sh-card .sh-msg{ margin:12px 0 0; font-size:13px; color:var(--ink-soft); }
+.sh-card .sh-cal-btn{ display:flex; align-items:center; gap:8px; width:100%; margin-top:18px; padding:12px 2px 0; border:0; border-top:1px solid var(--line); background:transparent; color:var(--ink-soft); font:inherit; font-size:14px; cursor:pointer; text-align:left; }
+.sh-card .sh-cal-btn span{ flex:1; }
+.sh-card .sh-cal-btn .sh-chev{ transition:transform var(--duration-spring) var(--ease-spring); }
+.sh-card .sh-cal-btn.buka .sh-chev{ transform:rotate(180deg); }
+.sh-card .sh-cal-btn:hover{ color:var(--ink); }
+.sh-card .sh-cal{ padding-top:14px; }
+.sh-card .sh-cal-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+.sh-card .sh-cal-title{ text-align:center; display:grid; gap:1px; }
+.sh-card .sh-cal-title strong{ font-size:15px; color:var(--ink); }
+.sh-card .sh-cal-title span{ font-size:12.5px; color:var(--ink-soft); }
+.sh-card .sh-ic-btn{ width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:50%; background:transparent; color:var(--ink-soft); cursor:pointer; transition:background var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.sh-card .sh-ic-btn:hover{ background:var(--accent-tint); border-color:var(--accent-soft); color:var(--accent-ink); }
+.sh-card .sh-ic-btn:active{ transform:scale(.94); transition:transform 90ms var(--ease-standard); }
+.sh-card .sh-grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:2px; text-align:center; }
+.sh-card .sh-dow{ font-size:11.5px; color:var(--ink-soft); padding:4px 0 6px; }
+.sh-card .sh-dow.jum{ color:var(--accent-ink); font-weight:600; }
+.sh-card .sh-day{ position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; min-height:46px; border-radius:10px; }
+.sh-card .sh-day b{ font-size:14.5px; font-weight:600; color:var(--ink); line-height:1.2; }
+.sh-card .sh-day i{ font-style:normal; font-size:10.5px; color:var(--ink-soft); line-height:1.1; }
+.sh-card .sh-day.jum{ background:var(--accent-tint); }
+.sh-card .sh-day.hari-ini{ background:var(--accent); }
+.sh-card .sh-day.hari-ini b, .sh-day.hari-ini i{ color:#fff; }
+.sh-card .sh-day.penting::after{ content:""; position:absolute; top:5px; right:7px; width:5px; height:5px; border-radius:50%; background:var(--gold, #c9a24a); }
+.sh-card .sh-day.kosong{ visibility:hidden; }
+.sh-card .sh-list{ list-style:none; margin:14px 0 0; padding:12px 0 0; border-top:1px solid var(--line); display:grid; gap:6px; font-size:13px; color:var(--ink-soft); }
+.sh-card .sh-list li::before{ content:""; display:inline-block; width:6px; height:6px; margin-right:8px; border-radius:50%; background:var(--gold, #c9a24a); vertical-align:1px; }
+.sh-card .sh-foot{ margin:12px 0 0; font-size:11.5px; line-height:1.5; color:var(--ink-soft); }
+@media (max-width:420px){ .sh-time{ padding-inline:0; } .sh-day{ min-height:42px; } }
+@media (prefers-reduced-motion: reduce){ .sh-ind[data-ready], .sh-chev{ transition:none !important; } }
+
+.sh-card .sh-cal-title span{ text-wrap:balance; }
+.sh-card .sh-date, .sh-card .sh-next, .sh-card .sh-msg, .sh-card .sh-foot{ text-align:left; }
+.sh-card p{ max-width:none; line-height:1.45; letter-spacing:normal; text-align:left; text-wrap:pretty; }
