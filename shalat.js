@@ -25,17 +25,18 @@ if (slot) {
   const kartu = el('div', 'sh-card');
   const atas = el('div', 'sh-top'), lokBtn = el('div', 'sh-loc'), lokNama = el('span', 'sh-loc-name'), gantiBtn = el('button', 'sh-ghost'); gantiBtn.type = 'button';
   lokBtn.append(ic('pin'), lokNama); atas.append(lokBtn, gantiBtn);
-  const tgl = el('p', 'sh-date'), hitungMundur = el('p', 'sh-count', '00:00:00'), menuju = el('p', 'sh-next'), srOnly = el('p', 'sh-sr'); srOnly.setAttribute('aria-live', 'polite');
-  hitungMundur.setAttribute('aria-hidden', 'true');
+  const tgl = el('p', 'sh-date'), hitungMundur = el('p', 'sh-count', '00:00:00'), menuju = el('p', 'sh-next'), mA = el('span', 'sh-n1'), mB = el('span', 'sh-n2'), heroBaris = el('div', 'sh-hero'), srOnly = el('p', 'sh-sr'); srOnly.setAttribute('aria-live', 'polite');
+  hitungMundur.setAttribute('aria-hidden', 'true'); menuju.append(mA, mB); heroBaris.append(hitungMundur, menuju);
   const baris = el('div', 'sh-times'), ind = el('span', 'sh-ind'); ind.setAttribute('aria-hidden', 'true'); baris.append(ind);
   const sel = {};
   for (const [k, n] of WAKTU) { const c = el('div', 'sh-time'); c.dataset.k = k; const j = el('span', 'sh-t'); c.append(ic(k), el('span', 'sh-n', n), j); baris.append(c); sel[k] = { c, j }; }
   const pesanEl = el('p', 'sh-msg'); pesanEl.setAttribute('aria-live', 'polite');
   const kalBtn = el('button', 'sh-cal-btn'); kalBtn.type = 'button'; kalBtn.setAttribute('aria-expanded', 'false'); kalBtn.append(ic('cal'), el('span', '', 'Kalender Hijriah'), ic('down', 'sh-chev'));
   const kalBox = el('div', 'sh-cal'); kalBox.hidden = true;
-  kartu.append(atas, tgl, hitungMundur, menuju, srOnly, baris, pesanEl, kalBtn, kalBox); slot.append(kartu);
+  kartu.append(atas, tgl, heroBaris, srOnly, baris, pesanEl, kalBtn, kalBox); slot.append(kartu);
 
   /* ---- hitung dan tampilan ---- */
+  const MS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'], HS = ['Ahd', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
   let hariKey = '', hariIni = null, besok = null, sekarangIdx = -1;
   const tz = () => lokasi.tz;
   const susunHari = () => {
@@ -48,11 +49,12 @@ if (slot) {
   };
   function gambarTanggal() {
     const { y, m, d } = hariIni, h = hijri(y, m, d, pengaturan.hijri), hr = HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-    tgl.textContent = `${hr}, ${d} ${BULAN_M[m - 1]} ${y} · ${teksHijri(h)}`;
+    tgl.textContent = ''; tgl.append(el('span', 'lg', `${hr}, ${d} ${BULAN_M[m - 1]} ${y}`), el('span', 'sm', `${HS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} ${MS[m - 1]} ${y}`), document.createTextNode(` · ${teksHijri(h)}`));
   }
   function gambarLokasi() {
     lokNama.textContent = lokasi.nama; gantiBtn.textContent = ''; gantiBtn.disabled = false;
-    if (lokasi.bawaan) { gantiBtn.append(ic('locate'), document.createTextNode('Gunakan lokasi saya')); gantiBtn.onclick = mintaLokasi; }
+    gantiBtn.classList.toggle('ikon', lokasi.bawaan); gantiBtn.removeAttribute('aria-label'); gantiBtn.removeAttribute('title');
+    if (lokasi.bawaan) { gantiBtn.append(ic('locate'), el('span', 'sh-lbl', 'Gunakan lokasi saya')); gantiBtn.setAttribute('aria-label', 'Gunakan lokasi saya'); gantiBtn.title = 'Gunakan lokasi saya'; gantiBtn.onclick = mintaLokasi; }
     else { gantiBtn.append(document.createTextNode('Pakai Kuningan')); gantiBtn.onclick = pakaiKuningan; }
     pesanEl.textContent = pesan; pesanEl.hidden = !pesan;
   }
@@ -62,7 +64,7 @@ if (slot) {
     if (idx === -1) { idx = 0; esok = true; target = besok.subuh; } else target = hariIni.t[WAKTU[idx][0]];
     hitungMundur.textContent = fmtMundur(target.getTime() - now);
     const nama = WAKTU[idx][1];
-    menuju.textContent = `Menuju ${nama}${esok ? ' (besok)' : ''} · ${jam(target, tz())}`;
+    mA.textContent = `Menuju ${nama}${esok ? ' (besok)' : ''}`; mB.textContent = jam(target, tz());
     if (idx !== sekarangIdx || esok !== kartu.classList.contains('sh-esok')) {
       sekarangIdx = idx; kartu.classList.toggle('sh-esok', esok); ind.style.setProperty('--n', idx); ind.hidden = false;
       if (!ind.dataset.ready) requestAnimationFrame(() => { ind.dataset.ready = '1'; });
