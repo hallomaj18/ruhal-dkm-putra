@@ -381,6 +381,25 @@ async function tangani(request, env, ctx) {
         return json({ ok: true });
       } catch { return json({ error: 'database' }, 500); }
     }
+    if (pathname === '/api/admin/jumat/tukar' && m === 'POST') {
+      if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
+      try {
+        const b = await request.json().catch(() => ({})), a = String(b.a || ''), z = String(b.b || '');
+        if (!jumatValid(a) || !jumatValid(z) || a === z) return json({ error: "dua tanggal Jum'at yang berbeda diperlukan" }, 400);
+        const ada = (await db(env).query('SELECT tanggal::text AS tanggal FROM jadwal_jumat WHERE tanggal IN ($1::date, $2::date)', [a, z])).map(r => r.tanggal);
+        if (ada.length === 2) {      // saling menukar dalam satu pernyataan, jadi tidak ada keadaan setengah jadi
+          await db(env).query(`WITH x AS (SELECT tanggal, khotib_id FROM jadwal_jumat WHERE tanggal IN ($1::date, $2::date))
+            UPDATE jadwal_jumat j SET khotib_id = o.khotib_id FROM x o WHERE j.tanggal IN ($1::date, $2::date) AND o.tanggal <> j.tanggal`, [a, z]);
+          return json({ ok: true, aksi: 'tukar' });
+        }
+        if (ada.length === 1) {      // salah satu tanggal kosong: khotibnya dipindahkan
+          const dari = ada[0], ke = dari === a ? z : a;
+          await db(env).query('UPDATE jadwal_jumat SET tanggal = $2::date WHERE tanggal = $1::date', [dari, ke]);
+          return json({ ok: true, aksi: 'pindah' });
+        }
+        return json({ error: 'kedua tanggal belum ada jadwalnya' }, 400);
+      } catch { return json({ error: 'database' }, 500); }
+    }
     if (pathname === '/api/admin/jumat/impor' && m === 'POST') {
       if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
       try { const r = await imporJumat(env, await request.json().catch(() => ({}))); return json(r, r.error ? 400 : 200); }
