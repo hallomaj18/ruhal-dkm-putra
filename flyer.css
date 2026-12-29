@@ -1,0 +1,41 @@
+/* Slider flyer jadwal khotib: geser ke samping, slide aktif membesar di tengah */
+.fj{ --sw:min(86%, 780px); --gap:14px; position:relative; margin:6px 0 34px; }
+.fj-track{ display:flex; gap:var(--gap); overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; padding:10px 0 22px; -webkit-overflow-scrolling:touch; cursor:grab; outline:none; }
+.fj-track::-webkit-scrollbar{ display:none; }
+.fj-track::before, .fj-track::after{ content:""; flex:0 0 calc((100% - var(--sw)) / 2 - var(--gap)); }
+.fj-track.drag{ scroll-snap-type:none; scroll-behavior:auto; cursor:grabbing; user-select:none; }
+.fj-track:focus-visible{ outline:2px solid var(--accent); outline-offset:4px; border-radius:16px; }
+.fj-slide{ flex:0 0 var(--sw); margin:0; scroll-snap-align:center; transform:scale(calc(1 - .07 * var(--p, 0))); opacity:calc(1 - .5 * var(--p, 0)); transform-origin:center; will-change:transform, opacity; }
+.fj-open{ display:block; width:100%; padding:0; border:1px solid var(--line); border-radius:16px; overflow:hidden; background:var(--white); cursor:zoom-in; box-shadow:0 14px 34px rgba(20,32,28,.12); -webkit-tap-highlight-color:transparent; }
+.fj-open img{ display:block; width:100%; height:auto; aspect-ratio:auto 1000 / 707; background:var(--accent-tint); pointer-events:none; -webkit-user-drag:none; }
+.fj-track.drag .fj-open{ cursor:grabbing; }
+.fj-nav{ position:absolute; top:calc(50% - 30px); z-index:2; width:44px; height:44px; display:none; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:50%; background:var(--white); color:var(--ink); cursor:pointer; box-shadow:0 8px 20px rgba(20,32,28,.14); transition:opacity var(--duration-fast) var(--ease-standard), background var(--duration-fast) var(--ease-standard), transform var(--duration-spring) var(--ease-spring); }
+.fj-nav:hover:not(:disabled){ background:var(--accent-tint); }
+.fj-nav:active:not(:disabled){ transform:scale(.93); }
+.fj-nav:disabled{ opacity:.3; cursor:default; }
+.fj-nav svg{ width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.fj-prev{ left:max(8px, calc((100% - var(--sw)) / 2 - 56px)); } .fj-next{ right:max(8px, calc((100% - var(--sw)) / 2 - 56px)); }
+@media (hover:hover) and (min-width:760px){ .fj-nav{ display:inline-flex; } }
+.fj-info{ display:flex; flex-direction:column; align-items:center; gap:10px; margin-top:-6px; }
+.fj-dots{ display:flex; gap:8px; }
+.fj-dot{ width:8px; height:8px; padding:0; border:0; border-radius:999px; background:var(--line); cursor:pointer; transition:width var(--duration-spring) var(--ease-spring), background var(--duration-fast) var(--ease-standard); }
+.fj-dot[aria-current="true"]{ width:26px; background:var(--accent); }
+.fj-cap{ margin:0; font-size:13.5px; color:var(--ink-soft); text-align:center; }
+.fj-cap b{ color:var(--ink); font-weight:650; }
+
+/* Tampilan penuh (bisa digeser dan diperbesar) */
+.fj-dlg{ border:0; padding:0; background:transparent; width:min(1180px, 96vw); max-width:none; max-height:94vh; color:#fff; overflow:visible; }
+.fj-dlg::backdrop{ background:rgba(14,22,19,.78); backdrop-filter:blur(3px); }
+.fj-view{ max-height:calc(94vh - 64px); overflow:auto; border-radius:14px; background:var(--white); -webkit-overflow-scrolling:touch; }
+.fj-view img{ display:block; width:max(100%, 960px); max-width:none; height:auto; }
+.fj-bar{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 2px 0; font-size:14px; }
+.fj-bar button{ display:inline-flex; align-items:center; gap:6px; border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.1); color:#fff; border-radius:999px; padding:8px 14px; font:inherit; cursor:pointer; transition:background var(--duration-fast) var(--ease-standard); }
+.fj-bar button:hover:not(:disabled){ background:rgba(255,255,255,.22); }
+.fj-bar button:disabled{ opacity:.35; cursor:default; }
+.fj-bar svg{ width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.fj-dlg[open] .fj-view img{ view-transition-name:fj-shared; }
+::view-transition-group(fj-shared){ animation-duration:var(--duration-spring); animation-timing-function:var(--ease-spring); }
+@supports not (view-transition-name:none){ .fj-dlg[open]{ animation:m-pop var(--duration-standard) var(--ease-enter); } }
+#jumat-dinamis{ margin-top:6px; }
+@media (max-width:640px){ .fj{ width:100vw; margin-inline:calc(50% - 50vw); --sw:88%; margin-bottom:26px; } .fj-open{ border-radius:14px; } }
+@media (prefers-reduced-motion:reduce){ .fj-slide{ transform:none; opacity:1; will-change:auto; } .fj-dot, .fj-nav{ transition:none; } }

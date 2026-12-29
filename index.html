@@ -1087,7 +1087,9 @@ tr[hidden], details[hidden]{ display:none !important; }
 <meta name="theme-color" content="#F7F9F8">
 <link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="shalat.css">
+<link rel="stylesheet" href="flyer.css">
 <script src="ui.js" defer></script>
+<script src="flyer.js" defer></script>
 <script type="module" src="shalat.js"></script>
 </head>
 <body>
@@ -1233,15 +1235,20 @@ tr[hidden], details[hidden]{ display:none !important; }
         <div class="eyebrow">Jadwal Ibadah</div>
         <h2>Jadwal Khotib &amp; Imam Sholat Jumat</h2>
       </div>
-      <div class="jadwal-flyer">
-        <img src="https://res.cloudinary.com/g8fgmgs5/image/upload/v1785304396/ruhal-dkm-putra/fqctrvv6wmi7zhzktwi4.jpg" alt="Jadwal Khotib dan Imam Sholat Jumat 1" loading="lazy">
+      <div class="fj" id="flyer-jumat" role="region" aria-roledescription="carousel" aria-label="Flyer jadwal khotib dan imam Jum'at 2027">
+        <div class="fj-track" tabindex="0" aria-label="Geser ke samping untuk melihat flyer berikutnya">
+      <figure class="fj-slide" data-judul="Januari – April 2027" data-besar="https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_1800/v1798532966/ruhal-dkm-putra/w7xabglitgz3pvle0fwz.jpg">
+        <button class="fj-open" type="button" aria-label="Perbesar flyer 1: Januari – April 2027"><img src="https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_1000/v1798532966/ruhal-dkm-putra/w7xabglitgz3pvle0fwz.jpg" srcset="https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_640/v1798532966/ruhal-dkm-putra/w7xabglitgz3pvle0fwz.jpg 640w, https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_1000/v1798532966/ruhal-dkm-putra/w7xabglitgz3pvle0fwz.jpg 1000w" sizes="(max-width: 640px) 88vw, 780px" alt="Jadwal Khotib dan Imam Sholat Jum'at 2027 bagian 1, Januari sampai April" width="1000" height="707" fetchpriority="high" decoding="async"></button>
+      </figure>
+      <figure class="fj-slide" data-judul="Mei – awal September 2027" data-besar="https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_1800/v1798533039/ruhal-dkm-putra/fmsgbsewi5fs8phuf1sc.jpg">
+        <button class="fj-open" type="button" aria-label="Perbesar flyer 2: Mei – awal September 2027"><img src="https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_1000/v1798533039/ruhal-dkm-putra/fmsgbsewi5fs8phuf1sc.jpg" srcset="https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_640/v1798533039/ruhal-dkm-putra/fmsgbsewi5fs8phuf1sc.jpg 640w, https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_1000/v1798533039/ruhal-dkm-putra/fmsgbsewi5fs8phuf1sc.jpg 1000w" sizes="(max-width: 640px) 88vw, 780px" alt="Jadwal Khotib dan Imam Sholat Jum'at 2027 bagian 2, Mei sampai awal September" width="1000" height="707" loading="lazy" decoding="async"></button>
+      </figure>
+      <figure class="fj-slide" data-judul="September – Desember 2027" data-besar="https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_1800/v1798533082/ruhal-dkm-putra/ybcxnz5kjy92bnotghfp.jpg">
+        <button class="fj-open" type="button" aria-label="Perbesar flyer 3: September – Desember 2027"><img src="https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_1000/v1798533082/ruhal-dkm-putra/ybcxnz5kjy92bnotghfp.jpg" srcset="https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_640/v1798533082/ruhal-dkm-putra/ybcxnz5kjy92bnotghfp.jpg 640w, https://res.cloudinary.com/g8fgmgs5/image/upload/f_auto,q_auto:good,c_limit,w_1000/v1798533082/ruhal-dkm-putra/ybcxnz5kjy92bnotghfp.jpg 1000w" sizes="(max-width: 640px) 88vw, 780px" alt="Jadwal Khotib dan Imam Sholat Jum'at 2027 bagian 3, September sampai Desember" width="1000" height="707" loading="lazy" decoding="async"></button>
+      </figure>
+        </div>
       </div>
-      <div class="jadwal-flyer">
-        <img src="https://res.cloudinary.com/g8fgmgs5/image/upload/v1785304405/ruhal-dkm-putra/wn4pngjcbizjxzwu3b57.jpg" alt="Jadwal Khotib dan Imam Sholat Jumat 2" loading="lazy">
-      </div>
-      <div class="jadwal-flyer">
-        <img src="https://res.cloudinary.com/g8fgmgs5/image/upload/v1785304418/ruhal-dkm-putra/ivzz2dhbgltcwt2uyins.jpg" alt="Jadwal Khotib dan Imam Sholat Jumat 3" loading="lazy">
-      </div>
+      <div id="jumat-dinamis"></div>
     </div>
 
     <!-- ================= JADWAL KAJIAN KITAB ================= -->

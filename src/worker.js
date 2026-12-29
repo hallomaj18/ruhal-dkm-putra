@@ -183,23 +183,23 @@ async function imporJumat(env, b) {
     seen.add(tanggal); ok.push({ tanggal, nama });
   }
   if (!ok.length || ok.length > 60) return { error: 'jumlah baris harus 1 sampai 60' };
+  const NORM = "regexp_replace(lower(%s), '[^a-z0-9]', '', 'g')";
+  const kn = c => NORM.replace('%s', c);
   await db(env).query(`WITH d AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(tanggal date, nama text)),
-    n AS (INSERT INTO khotib(nama) SELECT DISTINCT nama FROM d WHERE nama NOT IN (SELECT nama FROM khotib) RETURNING id, nama),
+    dn AS (SELECT DISTINCT ON (${kn('nama')}) nama, ${kn('nama')} AS kn FROM d),
+    upd AS (UPDATE khotib k SET nama = dn.nama FROM dn WHERE ${kn('k.nama')} = dn.kn AND k.nama <> dn.nama RETURNING k.id),
+    n AS (INSERT INTO khotib(nama) SELECT dn.nama FROM dn WHERE NOT EXISTS (SELECT 1 FROM khotib k WHERE ${kn('k.nama')} = dn.kn) RETURNING id, nama),
     a AS (SELECT id, nama FROM khotib UNION ALL SELECT id, nama FROM n)
-    INSERT INTO jadwal_jumat(tanggal, khotib_id) SELECT d.tanggal, (SELECT MIN(id) FROM a WHERE a.nama = d.nama) FROM d
+    INSERT INTO jadwal_jumat(tanggal, khotib_id) SELECT d.tanggal, (SELECT MIN(a.id) FROM a WHERE ${kn('a.nama')} = ${kn('d.nama')}) FROM d
     ON CONFLICT (tanggal) DO UPDATE SET khotib_id = EXCLUDED.khotib_id`, [JSON.stringify(ok)]);
   return { ok: true, jumlah: ok.length };
 }
 const aman = o => JSON.stringify(o).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const jumatHtml = jadwal => `
-      <div class="block-header">
-        <div class="eyebrow">Jadwal Ibadah</div>
-        <h2>Jadwal Khotib &amp; Imam Sholat Jumat</h2>
-      </div>
-      <link rel="stylesheet" href="/khotib.css?v=1">
+      <link rel="stylesheet" href="/khotib.css?v=2">
       <div id="khotib-app"></div>
       <script type="application/json" id="khotib-data">${aman({ jadwal })}</script>
-      <script src="/khotib.js?v=1" defer></script>
+      <script src="/khotib.js?v=2" defer></script>
     `;
 
 // ---------- Pengaturan waktu shalat ----------
@@ -253,7 +253,7 @@ async function halamanUtama(request, env, ctx) {
       rw.on('#updModal .updates-list', { element(e) { e.setInnerContent('\n' + pembaruanHtml(pb), { html: true }); } })
         .on('#updTitle time', { element(e) { e.setAttribute('datetime', pb[0].tanggal); e.setInnerContent(tglIndo(pb[0].tanggal)); } });
     }
-    if (jm && jm.length) rw.on('#jadwal-jumat', { element(e) { e.setInnerContent(jumatHtml(jm), { html: true }); } });
+    if (jm && jm.length) rw.on('#jumat-dinamis', { element(e) { e.setInnerContent(jumatHtml(jm), { html: true }); } });
     const out = rw.transform(res);
     const h = new Headers(out.headers); h.delete('etag'); h.set('Cache-Control', 'no-cache');
     return new Response(out.body, { status: out.status, headers: h });
