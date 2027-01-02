@@ -51,7 +51,7 @@
       <h2>Khotib &amp; Imam Jum'at</h2>
       <p style="margin:6px 0"><small>Satu orang per Jum'at, dan khotib otomatis jadi imam. Foto boleh diisi belakangan.</small></p>
       <details style="margin:8px 0"><summary>Impor jadwal setahun sekaligus</summary>
-        <p style="margin:6px 0"><small>Satu baris per Jum'at: tanggal, lalu tanda | atau tab, lalu nama lengkap dengan gelar. Contoh: <code>2027-01-01 | Ust. Fulan, Lc.</code> atau <code>8/1/2027 | KH. Fulan, M.Pd.I</code>. Bisa ditempel langsung dari Excel (dua kolom).</small></p>
+        <p style="margin:6px 0"><small>Satu baris per Jum'at: tanggal, tanda | atau tab, nama lengkap dengan gelar, lalu (opsional) catatan. Contoh: <code>2027-01-01 | Ust. Fulan, Lc. | Tanggal merah</code>. Catatan juga boleh di dalam kurung di akhir nama: <code>Ust. Fulan, Lc. (tgl merah)</code>. Bisa ditempel langsung dari Excel atau dari daftar bernomor.</small></p>
         <textarea id="imporJ" rows="6" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit"></textarea>
         <div class="bar" style="margin-top:6px"><span id="msgImporJ" role="status"></span><button id="imporJbtn">Impor</button></div></details>
       <details style="margin:8px 0"><summary><b>Tukar tanggal dua khotib</b></summary>
@@ -60,6 +60,10 @@
         <p style="margin:6px 0 2px"><small>ke tanggal</small></p><select id="tB"></select>
         <p id="pratinjauTukar" style="margin:8px 0 0;font-size:.85rem"></p>
         <div class="bar" style="margin-top:6px"><span id="msgTukarJ" role="status"></span><button id="tukarBtn">Tukar</button></div></details>
+      <details style="margin:8px 0"><summary><b>Catatan tanggal</b> (Tanggal merah, Awal KBM, dll.)</summary>
+        <p style="margin:6px 0 2px"><small>Tanggal</small></p><select id="cTgl"></select>
+        <p style="margin:6px 0 2px"><small>Catatan (kosongkan untuk menghapus)</small></p><input id="cIsi" maxlength="40" placeholder="Contoh: Tanggal merah">
+        <div class="bar" style="margin-top:6px"><span id="msgCatJ" role="status"></span><button id="cSimpan">Simpan catatan</button></div></details>
       <details style="margin:8px 0"><summary>Ganti khotib pada satu tanggal</summary>
         <div style="display:grid;grid-template-columns:1fr 2fr;gap:6px;margin-top:6px"><input type="date" id="sTgl"><select id="sOrang"></select></div>
         <div class="bar" style="margin-top:6px"><span id="msgSetJ" role="status"></span><span><button class="bad" id="sKosong">Kosongkan tanggal</button> <button id="sSimpan">Simpan</button></span></div></details>
@@ -251,18 +255,23 @@ function parseTanggal(s) {
   const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, t = new Date(iso + 'T00:00:00Z');
   return isNaN(t) || t.toISOString().slice(0, 10) !== iso ? null : iso;
 }
+const rapikanCatatan = c => c.replace(/^\s*tgl\b\.?/i, 'Tanggal').replace(/\s+/g, ' ').trim().replace(/^./, x => x.toUpperCase());
 function parseImpor(teks) {
   const baris = [], galat = [];
   teks.split('\n').map(l => l.trim()).filter(Boolean).forEach((l, i) => {
-    const p = l.split(/\t|\|/).map(x => x.trim()).filter(Boolean), t = p[0] && parseTanggal(p[0]);
+    if (!/[|\t]/.test(l)) return;                                  // judul, tanda tangan, dan baris lain tanpa kolom diabaikan
+    const p = l.replace(/^\d+\.\s+/, '').split(/\t|\|/).map(x => x.trim()).filter(Boolean), t = p[0] && parseTanggal(p[0]);
     if (p.length < 2 || !t) return galat.push(`Baris ${i + 1}: tanggal atau nama tidak terbaca`);
     if (new Date(t + 'T00:00:00Z').getUTCDay() !== 5) return galat.push(`Baris ${i + 1}: ${t} bukan hari Jum'at`);
-    baris.push({ tanggal: t, nama: p.slice(1).join(' ') });
+    let nama = p[1], catatan = p[2];
+    const m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(nama);                 // "Nama (tgl merah)" -> nama dan catatan
+    if (m && m[1]) { nama = m[1]; if (catatan === undefined) catatan = m[2]; }
+    const b = { tanggal: t, nama }; if (catatan !== undefined) b.catatan = rapikanCatatan(catatan);
+    baris.push(b);
   });
   const dobel = baris.map(b => b.tanggal).filter((t, i, a) => a.indexOf(t) !== i); if (dobel.length) galat.push('Tanggal ganda: ' + [...new Set(dobel)].join(', '));
   return { baris, galat };
 }
-const BLNJ_PENDEK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 let orangJ = [], editJ = null, fotoJ = null;
 const fotoUrl = (k, px) => `https://res.cloudinary.com/g8fgmgs5/image/upload/c_thumb,g_face,w_${px},h_${px},f_jpg,q_auto/${k}.jpg`;
 async function muatJ() {
@@ -316,17 +325,30 @@ async function muatTukarJ() {
   try { jadwalJ = (await (await fetch('/api/khotib')).json()).jadwal || []; } catch { jadwalJ = []; }
   for (const id of ['tA', 'tB']) {
     const sel = $(id), dipilih = sel.value; sel.textContent = '';
-    for (const x of jadwalJ) { const o = document.createElement('option'); o.value = x.tanggal; o.textContent = `${tglPendekJ(x.tanggal)} · ${x.nama}`; sel.append(o); }
+    for (const x of jadwalJ) { const o = document.createElement('option'); o.value = x.tanggal; o.textContent = `${tglPendekJ(x.tanggal)} · ${x.nama}` + (x.catatan ? ` — ${x.catatan}` : ''); sel.append(o); }
     if (dipilih && jadwalJ.some(x => x.tanggal === dipilih)) sel.value = dipilih;
   }
   if (jadwalJ.length > 1 && $('tA').value === $('tB').value) $('tB').selectedIndex = $('tA').selectedIndex === 0 ? 1 : 0;
-  pratinjauTukarJ();
+  pratinjauTukarJ(); isiCatatanJ();
 }
 async function tukarJ() {
   const a = $('tA').value, b = $('tB').value, m = $('msgTukarJ'), xa = jadwalJ.find(x => x.tanggal === a), xb = jadwalJ.find(x => x.tanggal === b);
   if (!xa || !xb || a === b) { m.textContent = 'Pilih dua tanggal yang berbeda.'; return; }
   if (!confirm(`${xa.nama} pindah ke ${tglPendekJ(b)}, dan ${xb.nama} pindah ke ${tglPendekJ(a)}. Lanjutkan?`)) return;
   try { m.textContent = 'Menukar…'; await api('/api/admin/jumat/tukar', { method: 'POST', body: JSON.stringify({ a, b }) }); m.textContent = 'Berhasil ditukar.'; muatJ(); }
+  catch (er) { m.textContent = 'Gagal: ' + er.message; }
+}
+
+// ---------- Catatan per tanggal ----------
+function isiCatatanJ() {
+  const sel = $('cTgl'), dipilih = sel.value; sel.textContent = '';
+  for (const x of jadwalJ) { const o = document.createElement('option'); o.value = x.tanggal; o.textContent = `${tglPendekJ(x.tanggal)} · ${x.nama}` + (x.catatan ? ` — ${x.catatan}` : ''); sel.append(o); }
+  if (dipilih && jadwalJ.some(x => x.tanggal === dipilih)) sel.value = dipilih;
+  const x = jadwalJ.find(z => z.tanggal === sel.value); $('cIsi').value = x && x.catatan ? x.catatan : '';
+}
+async function simpanCatatanJ() {
+  const m = $('msgCatJ'), t = $('cTgl').value; if (!t) { m.textContent = 'Pilih tanggal dulu.'; return; }
+  try { await api('/api/admin/jumat/catatan', { method: 'POST', body: JSON.stringify({ tanggal: t, catatan: rapikanCatatan($('cIsi').value) }) }); m.textContent = $('cIsi').value.trim() ? 'Catatan tersimpan.' : 'Catatan dihapus.'; muatJ(); }
   catch (er) { m.textContent = 'Gagal: ' + er.message; }
 }
 
@@ -542,7 +564,7 @@ try {
     $('out').hidden = false; $('out').onclick = async () => { await Clerk.signOut(); location.reload(); };
     const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + await Clerk.session.getToken() } });
     if (!res.ok) $('status').textContent = 'Akun ini bukan admin. User ID Anda: ' + Clerk.user.id;
-    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(tabAktif); $('tabK').onclick = () => tab('K'); $('tabH').onclick = () => tab('H'); $('tabG').onclick = () => tab('G'); $('tabP').onclick = () => tab('P'); $('tabR').onclick = () => tab('R'); $('tabJ').onclick = () => tab('J'); $('tabS').onclick = () => tab('S'); $('simpanS').onclick = simpanS; $('hijriS').onchange = pratinjauS; $('cariJ').oninput = gambarJ; $('tambahJ').onclick = () => bukaJ(null); $('jBatal').onclick = () => { $('formJ').hidden = true; }; $('jSimpan').onclick = simpanJ; $('imporJbtn').onclick = imporJ; $('sSimpan').onclick = () => aturJadwalJ(false); $('tukarBtn').onclick = tukarJ; $('tA').onchange = $('tB').onchange = pratinjauTukarJ; $('sKosong').onclick = () => aturJadwalJ(true); $('jHapusFoto').onclick = () => { fotoJ = null; $('jFoto').value = ''; segarkanFotoJ(); }; $('jHapus').onclick = async () => { if (!confirm('Hapus orang ini beserta jadwalnya?')) return; try { await api('/api/admin/khotib?id=' + editJ, { method: 'DELETE' }); $('formJ').hidden = true; muatJ(); } catch (er) { $('msgJ').textContent = 'Gagal: ' + er.message; } }; $('rTampil').onclick = tampilRekap; $('rXlsx').onclick = () => unduhRekap('xlsx'); $('rPdf').onclick = () => unduhRekap('pdf'); $('simpanP').onclick = simpanP;
+    else { $('status').hidden = true; $('app').hidden = false; $('sem').onchange = () => tab(tabAktif); $('tabK').onclick = () => tab('K'); $('tabH').onclick = () => tab('H'); $('tabG').onclick = () => tab('G'); $('tabP').onclick = () => tab('P'); $('tabR').onclick = () => tab('R'); $('tabJ').onclick = () => tab('J'); $('tabS').onclick = () => tab('S'); $('simpanS').onclick = simpanS; $('hijriS').onchange = pratinjauS; $('cariJ').oninput = gambarJ; $('tambahJ').onclick = () => bukaJ(null); $('jBatal').onclick = () => { $('formJ').hidden = true; }; $('jSimpan').onclick = simpanJ; $('imporJbtn').onclick = imporJ; $('sSimpan').onclick = () => aturJadwalJ(false); $('tukarBtn').onclick = tukarJ; $('cSimpan').onclick = simpanCatatanJ; $('cTgl').onchange = () => { const x = jadwalJ.find(z => z.tanggal === $('cTgl').value); $('cIsi').value = x && x.catatan ? x.catatan : ''; }; $('tA').onchange = $('tB').onchange = pratinjauTukarJ; $('sKosong').onclick = () => aturJadwalJ(true); $('jHapusFoto').onclick = () => { fotoJ = null; $('jFoto').value = ''; segarkanFotoJ(); }; $('jHapus').onclick = async () => { if (!confirm('Hapus orang ini beserta jadwalnya?')) return; try { await api('/api/admin/khotib?id=' + editJ, { method: 'DELETE' }); $('formJ').hidden = true; muatJ(); } catch (er) { $('msgJ').textContent = 'Gagal: ' + er.message; } }; $('rTampil').onclick = tampilRekap; $('rXlsx').onclick = () => unduhRekap('xlsx'); $('rPdf').onclick = () => unduhRekap('pdf'); $('simpanP').onclick = simpanP;
     $('waP').onclick = () => { const t = $('pesanP').value.trim(); if (!t) { $('noteP').textContent = 'Belum ada pesan.'; return; } window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); };
     $('salinP').onclick = async () => { try { await navigator.clipboard.writeText($('pesanP').value); $('noteP').textContent = 'Pesan tersalin.'; } catch { $('noteP').textContent = 'Tidak bisa menyalin otomatis. Pakai tombol WhatsApp.'; } }; $('batalP').onclick = () => { resetP(); }; $('keg').onchange = daftarFoto; $('kirim').onclick = kirim; $('kTambah').onclick = tambahKegiatan; $('baruH').onclick = () => bukaH(null); $('batalH').onclick = () => { $('formH').hidden = true; }; $('simpanH').onclick = simpanH; $('baru').onclick = () => buka(null); $('batal').onclick = () => { $('form').hidden = true; }; $('simpan').onclick = simpan; muat(); }
   }

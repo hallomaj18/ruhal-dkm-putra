@@ -17,6 +17,8 @@
     left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>', x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'
   };
   const ic = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'kj-ic'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICON[n]; return s; };
+  const catatan = p => (p.catatan || '').trim();
+  const lencana = p => { const c = catatan(p); if (!c) return null; return el('span', 'kj-note' + (/merah|libur/i.test(c) ? ' merah' : ''), c); };
   const tombol = (cls, icon, txt, after) => { const b = el('button', cls); b.type = 'button'; if (icon && !after) b.append(ic(icon)); b.append(document.createTextNode(txt)); if (icon && after) b.append(ic(icon)); return b; };
   function avatar(p, px) {
     const a = el('span', 'kj-av'); a.style.setProperty('--s', px + 'px');
@@ -35,10 +37,11 @@
     const dalam = el('div', 'kj-in' + (arah ? (arah > 0 ? ' kj-r' : ' kj-l') : ''));
     const nm = el('p', 'kj-name', p.nama), asal = el('p', 'kj-date', p.asal);
     const acts = el('div', 'kj-acts');
-    const wa = tombol('kj-btn main', 'wa', 'Bagikan ke WhatsApp'); wa.onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(`*Khotib & imam Jum'at, ${tgl(p.tanggal)}*\n${p.nama}\n\nJadwal lengkap: ${location.origin}/`), '_blank', 'noopener');
+    const wa = tombol('kj-btn main', 'wa', 'Bagikan ke WhatsApp'); wa.onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(`*Khotib & imam Jum'at, ${tgl(p.tanggal)}*${catatan(p) ? ` (${catatan(p)})` : ''}\n${p.nama}\n\nJadwal lengkap: ${location.origin}/`), '_blank', 'noopener');
     const kal = tombol('kj-btn', 'cal', 'Tambah ke kalender'); kal.onclick = () => ics(p);
     acts.append(wa, kal);
-    dalam.append(avatar(p, 112), el('p', 'kj-badge', "Jum'at, " + tgl(p.tanggal)), nm, ...(p.asal ? [asal] : []), acts);
+    const baris = el('div', 'kj-badge-row'); baris.append(el('p', 'kj-badge', "Jum'at, " + tgl(p.tanggal))); const lc = lencana(p); if (lc) baris.append(lc);
+    dalam.append(avatar(p, 112), baris, nm, ...(p.asal ? [asal] : []), acts);
     const lain = items.map((q, j) => [q, j]).filter(([q, j]) => q.id === p.id && j !== i);
     if (lain.length) { const bl = el('div', 'kj-acts'); bl.append(el('p', 'kj-date', 'Bertugas juga pada:')); for (const [q, j] of lain) { const c = el('button', 'kj-chip', tgl(q.tanggal)); c.type = 'button'; c.onclick = () => buka(j, j > i ? 1 : -1); bl.append(c); } dalam.append(bl); }
     const nav = el('div', 'kj-nav'), pv = tombol('kj-btn', 'left', "Sebelumnya"), nx = tombol('kj-btn', 'right', 'Berikutnya', true), tt = tombol('kj-btn', 'x', 'Tutup');
@@ -66,20 +69,20 @@
     const d = p.tanggal.replace(/-/g, ''), n = new Date(p.tanggal + 'T00:00:00Z'); n.setUTCDate(n.getUTCDate() + 1);
     const e = n.toISOString().slice(0, 10).replace(/-/g, ''), esc = s => s.replace(/([,;\\])/g, '\\$1');
     const t = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ruhal DKM Putra//ID', 'BEGIN:VEVENT', `UID:jumat-${d}@ruhaldkm`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`,
-      `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${e}`, `SUMMARY:${esc("Khotib & imam Jum'at: " + p.nama)}`, 'LOCATION:Masjid Husnul Khotimah', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+      `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${e}`, `SUMMARY:${esc("Khotib & imam Jum'at: " + p.nama)}`, ...(catatan(p) ? [`DESCRIPTION:${esc(catatan(p))}`] : []), 'LOCATION:Masjid Husnul Khotimah', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     const a = el('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/calendar' })); a.download = `jumat-${p.tanggal}.ics`; document.body.append(a); a.click(); a.remove();
   }
 
   /* ---- Daftar ---- */
   function kartu(p, i) {
     const b = el('button', 'kj-card' + (p.tanggal < hariIni ? ' past' : '')); b.type = 'button'; b.dataset.k = p.tanggal; b.dataset.i = i;
-    const t = el('span'); t.append(el('small', '', "Jum'at, " + tgl(p.tanggal)), el('strong', '', p.nama));
+    const t = el('span'), sm = el('small', '', "Jum'at, " + tgl(p.tanggal)); const lc = lencana(p); if (lc) sm.append(lc); t.append(sm, el('strong', '', p.nama));
     b.append(avatar(p, 48), t); b.onclick = () => bukaDari(i, b); return b;
   }
   function isiHero() {
     const p = items[awal]; hero.textContent = '';
     const t = el('div', 'kj-txt');
-    t.append(el('span', 'kj-badge', p.tanggal === hariIni ? 'Hari ini' : p.tanggal > hariIni ? "Jum'at berikutnya" : 'Jadwal terakhir'), el('p', 'kj-date', "Jum'at, " + tgl(p.tanggal)), el('p', 'kj-name', p.nama));
+    const lh = lencana(p); t.append(el('span', 'kj-badge', p.tanggal === hariIni ? 'Hari ini' : p.tanggal > hariIni ? "Jum'at berikutnya" : 'Jadwal terakhir')); if (lh) t.append(lh); t.append(el('p', 'kj-date', "Jum'at, " + tgl(p.tanggal)), el('p', 'kj-name', p.nama));
     const b = tombol('kj-btn main', 'right', 'Lihat profil', true); b.onclick = () => bukaDari(awal, hero); t.append(b);
     hero.append(avatar(p, 88), t);
   }

@@ -46,3 +46,10 @@
 @keyframes kj-l{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
 @supports not (view-transition-name:none){.kj-dlg[open]{animation:m-pop var(--duration-standard) var(--ease-enter)}}
 @media (prefers-reduced-motion:reduce){.kj-in.kj-r,.kj-in.kj-l,.kj-dlg[open]{animation:none!important}.kj-card:hover{transform:none}}
+
+.kj-note{display:inline-block;margin-left:8px;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:600;line-height:1.6;vertical-align:1px;background:var(--accent-tint);color:var(--accent-ink);white-space:nowrap}
+.kj-note.merah{background:#fde8eb;color:#a3243a}
+.kj-hero .kj-note{margin-left:6px}
+.kj-badge-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+.kj-badge-row .kj-note{margin-left:0}
+.kj-card.merah-hari{border-color:#f3c8cf}

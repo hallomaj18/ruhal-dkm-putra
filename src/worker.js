@@ -152,8 +152,12 @@ function periksaPembaruan(b) {
 const FOTO_RE = /^v\d+\/ruhal-dkm-putra\/[A-Za-z0-9_-]+$/;
 const jumatValid = t => /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(Date.parse(t)) && new Date(t + 'T00:00:00Z').getUTCDay() === 5;
 async function bacaJadwalJumat(env) {
-  return db(env).query('SELECT j.tanggal::text AS tanggal, k.id, k.nama, k.asal, k.foto FROM jadwal_jumat j JOIN khotib k ON k.id = j.khotib_id ORDER BY j.tanggal');
+  const q = c => `SELECT j.tanggal::text AS tanggal, ${c} k.id, k.nama, k.asal, k.foto FROM jadwal_jumat j JOIN khotib k ON k.id = j.khotib_id ORDER BY j.tanggal`;
+  try { return await db(env).query(q('j.catatan,')); } catch { return db(env).query(q("'' AS catatan,")); }   // kolom catatan belum dibuat: tampil tanpa catatan
 }
+const butuhSql = e => /catatan/i.test(String(e && e.message));
+const PESAN_SQL = { error: 'Jalankan setup-catatan.sql di Neon dulu (menambah kolom catatan).' };
+const bersihCatatan = v => String(v == null ? '' : v).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
 async function bacaSemuaKhotib(env) {
   return db(env).query(`SELECT k.id, k.nama, k.asal, k.foto, (SELECT string_agg(tanggal::text, ',' ORDER BY tanggal) FROM jadwal_jumat WHERE khotib_id = k.id) AS tanggal FROM khotib k ORDER BY 5 NULLS LAST, k.nama`);
 }
@@ -178,28 +182,34 @@ async function simpanKhotib(env, d) {
 async function imporJumat(env, b) {
   const baris = Array.isArray(b.baris) ? b.baris : [], seen = new Set(), ok = [];
   for (const x of baris) {
-    const nama = String(x.nama || '').replace(/[<>]/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, 100), tanggal = String(x.tanggal || '');
+    const nama = String(x.nama || '').replace(/[<>]/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, 100), tanggal = String(x.tanggal || ''), catatan = x.catatan === undefined || x.catatan === null ? null : bersihCatatan(x.catatan);
     if (!nama || !jumatValid(tanggal) || seen.has(tanggal)) return { error: `baris tidak valid atau ganda: ${tanggal} ${nama}` };
-    seen.add(tanggal); ok.push({ tanggal, nama });
+    seen.add(tanggal); ok.push({ tanggal, nama, catatan });
   }
   if (!ok.length || ok.length > 60) return { error: 'jumlah baris harus 1 sampai 60' };
   const NORM = "regexp_replace(lower(%s), '[^a-z0-9]', '', 'g')";
-  const kn = c => NORM.replace('%s', c);
-  await db(env).query(`WITH d AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(tanggal date, nama text)),
+  const kn = c => NORM.replace('%s', c), adaCatatan = ok.some(x => x.catatan !== null);
+  const sqlImpor = dc => `WITH d AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(tanggal date, nama text, catatan text)),
     dn AS (SELECT DISTINCT ON (${kn('nama')}) nama, ${kn('nama')} AS kn FROM d),
     upd AS (UPDATE khotib k SET nama = dn.nama FROM dn WHERE ${kn('k.nama')} = dn.kn AND k.nama <> dn.nama RETURNING k.id),
     n AS (INSERT INTO khotib(nama) SELECT dn.nama FROM dn WHERE NOT EXISTS (SELECT 1 FROM khotib k WHERE ${kn('k.nama')} = dn.kn) RETURNING id, nama),
     a AS (SELECT id, nama FROM khotib UNION ALL SELECT id, nama FROM n)
-    INSERT INTO jadwal_jumat(tanggal, khotib_id) SELECT d.tanggal, (SELECT MIN(a.id) FROM a WHERE ${kn('a.nama')} = ${kn('d.nama')}) FROM d
-    ON CONFLICT (tanggal) DO UPDATE SET khotib_id = EXCLUDED.khotib_id`, [JSON.stringify(ok)]);
+    INSERT INTO jadwal_jumat(tanggal, khotib_id${dc ? ', catatan' : ''}) SELECT d.tanggal, (SELECT MIN(a.id) FROM a WHERE ${kn('a.nama')} = ${kn('d.nama')})${dc ? ", COALESCE(d.catatan, '')" : ''} FROM d
+    ON CONFLICT (tanggal) DO UPDATE SET khotib_id = EXCLUDED.khotib_id${dc ? ', catatan = CASE WHEN $2::boolean THEN EXCLUDED.catatan ELSE jadwal_jumat.catatan END' : ''}`;
+  try { await db(env).query(sqlImpor(true), [JSON.stringify(ok), adaCatatan]); }
+  catch (e) {
+    if (!butuhSql(e)) throw e;
+    if (adaCatatan) return PESAN_SQL;                                  // ada catatan tapi kolomnya belum dibuat
+    await db(env).query(sqlImpor(false), [JSON.stringify(ok)]);        // tanpa catatan: tetap jalan seperti sebelumnya
+  }
   return { ok: true, jumlah: ok.length };
 }
 const aman = o => JSON.stringify(o).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const jumatHtml = jadwal => `
-      <link rel="stylesheet" href="/khotib.css?v=2">
+      <link rel="stylesheet" href="/khotib.css?v=3">
       <div id="khotib-app"></div>
       <script type="application/json" id="khotib-data">${aman({ jadwal })}</script>
-      <script src="/khotib.js?v=2" defer></script>
+      <script src="/khotib.js?v=3" defer></script>
     `;
 
 // ---------- Pengaturan waktu shalat ----------
@@ -400,10 +410,19 @@ async function tangani(request, env, ctx) {
         return json({ error: 'kedua tanggal belum ada jadwalnya' }, 400);
       } catch { return json({ error: 'database' }, 500); }
     }
+    if (pathname === '/api/admin/jumat/catatan' && m === 'POST') {
+      if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
+      try {
+        const b = await request.json().catch(() => ({})), t = String(b.tanggal || '');
+        if (!jumatValid(t)) return json({ error: "tanggal harus hari Jum'at" }, 400);
+        const r = await db(env).query('UPDATE jadwal_jumat SET catatan = $2 WHERE tanggal = $1::date RETURNING tanggal', [t, bersihCatatan(b.catatan)]);
+        return r.length ? json({ ok: true }) : json({ error: 'tanggal itu belum ada jadwalnya' }, 400);
+      } catch (e) { return json(butuhSql(e) ? PESAN_SQL : { error: 'database' }, 500); }
+    }
     if (pathname === '/api/admin/jumat/impor' && m === 'POST') {
       if (!(await isAdmin(request, env))) return json({ error: 'ditolak' }, 403);
       try { const r = await imporJumat(env, await request.json().catch(() => ({}))); return json(r, r.error ? 400 : 200); }
-      catch { return json({ error: 'database' }, 500); }
+      catch (e) { return json(butuhSql(e) ? PESAN_SQL : { error: 'database' }, 500); }
     }
     if (pathname === '/api/pengaturan' && m === 'GET') return Response.json(await bacaPengaturan(env), { headers: { 'Cache-Control': 'public, max-age=60' } });
     if (pathname === '/api/admin/pengaturan' && m === 'POST') {
