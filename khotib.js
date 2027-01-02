@@ -14,12 +14,18 @@
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.34-4.34"/>',
     wa: '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
     cal: '<path d="M16 18h6"/><path d="M16 2v3"/><path d="M19 15v6"/><path d="M21 11.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.3"/><path d="M3 9h18"/><path d="M8 2v3"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>', x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'
   };
   const ic = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'kj-ic'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICON[n]; return s; };
   const catatan = p => (p.catatan || '').trim();
   const lencana = p => { const c = catatan(p); if (!c) return null; return el('span', 'kj-note' + (/merah|libur/i.test(c) ? ' merah' : ''), c); };
   const tombol = (cls, icon, txt, after) => { const b = el('button', cls); b.type = 'button'; if (icon && !after) b.append(ic(icon)); b.append(document.createTextNode(txt)); if (icon && after) b.append(ic(icon)); return b; };
+  let modulPesan = null;
+  function siapkanPesan(p) {                                            // pesan lengkap Jum'at tersebut: tanggal, jam, dan khotib otomatis
+    if (!p._pesan) p._pesan = import('/pesan-jumat.js').then(async m => { modulPesan = m; return m.susunPesan({ tanggal: p.tanggal, nama: p.nama, catatan: catatan(p), pengaturan: await m.ambilPengaturan() }); });
+    return p._pesan;
+  }
   function avatar(p, px) {
     const a = el('span', 'kj-av'); a.style.setProperty('--s', px + 'px');
     if (p.foto) { const i = new Image(); i.alt = ''; i.loading = 'lazy'; i.src = `${CLD}c_thumb,g_face,w_${px * 2},h_${px * 2},f_jpg,q_auto/${p.foto}.jpg`; a.append(i); } else a.textContent = inisial(p.nama);
@@ -37,9 +43,12 @@
     const dalam = el('div', 'kj-in' + (arah ? (arah > 0 ? ' kj-r' : ' kj-l') : ''));
     const nm = el('p', 'kj-name', p.nama), asal = el('p', 'kj-date', p.asal);
     const acts = el('div', 'kj-acts');
-    const wa = tombol('kj-btn main', 'wa', 'Bagikan ke WhatsApp'); wa.onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(`*Khotib & imam Jum'at, ${tgl(p.tanggal)}*${catatan(p) ? ` (${catatan(p)})` : ''}\n${p.nama}\n\nJadwal lengkap: ${location.origin}/`), '_blank', 'noopener');
-    const kal = tombol('kj-btn', 'cal', 'Tambah ke kalender'); kal.onclick = () => ics(p);
-    acts.append(wa, kal);
+    const wa = tombol('kj-btn main', 'wa', 'Bagikan ke WhatsApp'), salin = tombol('kj-btn', 'copy', 'Salin pesan'), kal = tombol('kj-btn', 'cal', 'Tambah ke kalender');
+    siapkanPesan(p);                                                    // dimuat lebih dulu supaya tombol langsung bekerja
+    wa.onclick = async () => { const u = (await import('/pesan-jumat.js')).linkWa(await siapkanPesan(p)); if (!window.open(u, '_blank', 'noopener')) location.href = u; };
+    salin.onclick = async () => { const lama = salin.lastChild.textContent; try { await navigator.clipboard.writeText(await siapkanPesan(p)); salin.lastChild.textContent = 'Tersalin'; } catch { salin.lastChild.textContent = 'Gagal menyalin'; } setTimeout(() => { salin.lastChild.textContent = lama; }, 1800); };
+    kal.onclick = () => ics(p);
+    acts.append(wa, salin, kal);
     const baris = el('div', 'kj-badge-row'); baris.append(el('p', 'kj-badge', "Jum'at, " + tgl(p.tanggal))); const lc = lencana(p); if (lc) baris.append(lc);
     dalam.append(avatar(p, 112), baris, nm, ...(p.asal ? [asal] : []), acts);
     const lain = items.map((q, j) => [q, j]).filter(([q, j]) => q.id === p.id && j !== i);
